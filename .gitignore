@@ -1,0 +1,24 @@
+# Secrets & local environment
+.env
+.env.local
+
+# Personal Obsidian Vault & local DB
+vault/
+*.db
+*.sqlite3
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Node / Frontend
+frontend-web/node_modules/
+frontend-web/dist/
+
+# Logs & OS junk
+*.log
+.DS_Store
+Thumbs.db

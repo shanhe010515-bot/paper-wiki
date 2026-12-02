@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e38664"/>
+      <stop offset="100%" stop-color="#c25937"/>
+    </linearGradient>
+    <linearGradient id="spark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff7ed"/>
+      <stop offset="100%" stop-color="#fed7aa"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <!-- Crisp Ivory Folded Paper Sheet -->
+  <path d="M148 112 H292 L364 184 V384 C364 397 353 408 340 408 H148 C135 408 124 397 124 384 V136 C124 123 135 112 148 112 Z" fill="#fffdf9"/>
+  <!-- Folded Corner -->
+  <path d="M292 112 V168 C292 177 299 184 308 184 H364 Z" fill="#f3d5c8"/>
+  <!-- Subtle Warm Text Lines -->
+  <rect x="164" y="220" width="132" height="14" rx="7" fill="#e8c7b8"/>
+  <rect x="164" y="256" width="160" height="14" rx="7" fill="#e8c7b8"/>
+  <rect x="164" y="292" width="104" height="14" rx="7" fill="#f2dfd6"/>
+  <!-- Warm Cream AI Sparkle -->
+  <path d="M356 286 C361 318 371 328 403 333 C371 338 361 348 356 380 C351 348 341 338 309 333 C341 328 351 318 356 286 Z" fill="url(#spark)"/>
+</svg>

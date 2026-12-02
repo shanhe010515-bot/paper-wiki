@@ -1,0 +1,12 @@
+services:
+  paper-wiki:
+    build: .
+    container_name: paper-wiki
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    env_file:
+      - .env
+    volumes:
+      - ./vault:/app/vault
+      - ./profile.yaml:/app/profile.yaml:ro

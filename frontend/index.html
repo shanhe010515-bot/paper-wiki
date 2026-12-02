@@ -1,0 +1,4836 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Paper Wiki" />
+  <meta name="theme-color" content="#f5f4f0" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/jpeg" href="/icon.jpg" />
+  <link rel="apple-touch-icon" href="/icon.jpg" />
+  <title>Paper Wiki · 前沿论文精读空间</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <style>
+    :root, body[data-theme="light"] {
+      /* 墨金山水宣纸体系（适配用户水墨鎏金画卷底图） */
+      --bg: #f1ede4;
+      --surface: rgba(250, 247, 240, 0.85);
+      --surface-card: rgba(250, 247, 240, 0.86);
+      --surface-2: rgba(240, 235, 224, 0.78);
+      --rail-bg: rgba(245, 241, 232, 0.82);
+      --pdf-bg: rgba(235, 230, 218, 0.56);
+      --border: rgba(32, 29, 24, 0.12);
+      --border-strong: rgba(32, 29, 24, 0.24);
+      --text: #1b1a17;
+      --prose: #34312b;
+      --muted: #6e685c;
+      --accent: #1b1a17;
+      --accent-fg: #faf7f0;
+      --brand: #8c6d32;
+      --brand-hover: #735825;
+      --brand-soft: rgba(140, 109, 50, 0.11);
+      --brand-border: rgba(140, 109, 50, 0.34);
+      --emerald: #3a5a4f;
+      --emerald-soft: rgba(58, 90, 79, 0.10);
+      --amber: #8c6d32;
+      --amber-soft: rgba(140, 109, 50, 0.10);
+      --amber-border: rgba(140, 109, 50, 0.28);
+      --glass: rgba(250, 247, 240, 0.86);
+      --shadow-xs: none;
+      --shadow-sm: 0 2px 12px rgba(20, 18, 14, 0.06);
+      --shadow-md: 0 12px 36px rgba(20, 18, 14, 0.12);
+      --font-serif: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+      --font-sans: "Noto Sans SC", "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    }
+
+    body[data-theme="dark"] {
+      /* 暗夜黑金水墨体系 */
+      --bg: #141311;
+      --surface: rgba(26, 24, 20, 0.88);
+      --surface-card: rgba(28, 26, 22, 0.90);
+      --surface-2: rgba(40, 37, 31, 0.84);
+      --rail-bg: rgba(20, 19, 16, 0.92);
+      --pdf-bg: rgba(16, 15, 13, 0.82);
+      --border: rgba(212, 175, 106, 0.16);
+      --border-strong: rgba(212, 175, 106, 0.30);
+      --text: #f3ede0;
+      --prose: #d4ccbc;
+      --muted: #9a917e;
+      --accent: #f3ede0;
+      --accent-fg: #141311;
+      --brand: #d4af6a;
+      --brand-hover: #e3c17f;
+      --brand-soft: rgba(212, 175, 106, 0.14);
+      --brand-border: rgba(212, 175, 106, 0.34);
+      --emerald: #86b39e;
+      --emerald-soft: rgba(134, 179, 158, 0.13);
+      --amber: #d4af6a;
+      --amber-soft: rgba(212, 175, 106, 0.13);
+      --amber-border: rgba(212, 175, 106, 0.32);
+      --glass: rgba(26, 24, 20, 0.90);
+      --shadow-xs: none;
+      --shadow-sm: none;
+      --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.55);
+      --font-serif: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+      --font-sans: "Noto Sans SC", "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow: hidden;
+    }
+    /* 真实水墨鎏金画卷底图（全局铺展 + 柔和宣纸磨砂可读层） */
+    .studio-home, .feed-overlay, .radar-view, .pdf-pane {
+      background-color: var(--bg);
+      background-image: linear-gradient(rgba(241, 237, 228, 0.28), rgba(241, 237, 228, 0.22)), url("/ink_bg.jpg?v=2");
+      background-size: cover;
+      background-position: center center;
+      background-repeat: no-repeat;
+    }
+    body[data-theme="dark"] .studio-home,
+    body[data-theme="dark"] .feed-overlay,
+    body[data-theme="dark"] .radar-view,
+    body[data-theme="dark"] .pdf-pane {
+      background-image: linear-gradient(rgba(20, 20, 19, 0.84), rgba(20, 20, 19, 0.88)), url("/ink_bg.jpg?v=2");
+    }
+
+    .app-shell {
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Left Navigation Sidebar (macOS / Craft Docs tactile floating pill nav) */
+    .sidebar {
+      width: 238px;
+      background: var(--rail-bg);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      z-index: 20;
+      transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+      overflow: hidden;
+    }
+    .sidebar.collapsed {
+      width: 0;
+      border-right-color: transparent;
+    }
+    .sb-head {
+      height: 54px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .sb-brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-family: var(--font-serif);
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+    }
+    .seal-mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border: 1.5px solid var(--brand);
+      color: var(--brand);
+      font-family: var(--font-serif);
+      font-size: 12px;
+      font-weight: 700;
+      border-radius: 2px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+    .sb-search {
+      margin: 0 12px 12px;
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 3px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: border-color 0.14s ease, color 0.14s ease;
+    }
+    .sb-search:hover { border-color: var(--text); color: var(--text); }
+    .sb-nav {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .sb-section {
+      font-family: var(--font-serif);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--muted);
+      padding: 14px 10px 5px;
+      letter-spacing: 0.08em;
+    }
+    .sb-item {
+      height: 33px;
+      padding: 0 11px;
+      border-radius: 3px;
+      border: 1px solid transparent;
+      border-left: 2px solid transparent;
+      background: transparent;
+      color: var(--prose);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      text-align: left;
+      transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+      white-space: nowrap;
+    }
+    .sb-item:hover { background: rgba(34, 31, 26, 0.04); color: var(--text); }
+    body[data-theme="dark"] .sb-item:hover { background: rgba(235, 228, 214, 0.06); }
+    .sb-item.active {
+      background: var(--surface);
+      border-color: var(--border);
+      border-left: 2px solid var(--brand);
+      color: var(--text);
+      font-weight: 600;
+    }
+    .sb-item-l {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .sb-item svg { width: 15px; height: 15px; stroke-width: 1.8; color: var(--muted); flex-shrink: 0; }
+    .sb-item.active svg { color: var(--brand); }
+    .sb-count {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      background: rgba(15, 23, 42, 0.045);
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+    }
+    .sb-item.active .sb-count {
+      background: var(--brand-soft);
+      color: var(--brand);
+    }
+    .sb-foot {
+      padding: 12px 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .sb-model {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Main Workspace */
+    .workspace {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    /* Minimal Top Bar */
+    .topbar {
+      height: 52px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .doc-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 520px;
+    }
+    .doc-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    /* Buttons — 温润青玉微圆角 */
+    .btn {
+      height: 32px;
+      padding: 0 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: none;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+      white-space: nowrap;
+    }
+    .btn:hover { border-color: var(--border-strong); background: var(--surface-2); }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      transition: all 0.14s ease;
+    }
+    .icon-btn:hover { background: var(--surface-2); color: var(--text); }
+    .icon-btn:active { transform: scale(0.94); }
+    .icon-btn svg { width: 16px; height: 16px; stroke-width: 1.8; }
+    .icon-btn::after {
+      content: attr(data-tip);
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      background: var(--accent);
+      color: var(--accent-fg);
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 4px 9px;
+      border-radius: 6px;
+      white-space: nowrap;
+      box-shadow: var(--shadow-md);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-3px);
+      transition: opacity 0.14s ease, transform 0.14s ease;
+      z-index: 90;
+    }
+    .icon-btn:hover::after { opacity: 1; transform: translateY(0); }
+    .cmd-trigger {
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.15s ease;
+    }
+    .cmd-trigger:hover { border-color: var(--border-strong); color: var(--text); }
+    .kbd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      color: var(--muted);
+    }
+    .btn-primary {
+      background: var(--brand);
+      color: #f6f2e8;
+      border-color: var(--brand);
+      border-radius: 999px;
+      padding: 0 16px;
+      box-shadow: none;
+    }
+    .btn-primary:hover {
+      background: var(--brand-hover);
+      border-color: var(--brand-hover);
+      color: #fcfbf8;
+    }
+    body[data-theme="dark"] .btn-primary { color: #fcfbf8; font-weight: 500; }
+    .btn-emerald {
+      background: var(--emerald);
+      color: #fff;
+      border-color: var(--emerald);
+    }
+    .btn-emerald:hover { opacity: 0.9; background: var(--emerald); }
+
+    /* Split Content */
+    .split {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+    }
+
+    /* Left: Calm PDF Canvas */
+    .pdf-pane {
+      width: 50%;
+      background: var(--pdf-bg);
+      border-right: 1px solid var(--border);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      min-width: 320px;
+    }
+    .pdf-stage {
+      flex: 1;
+      overflow: auto;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 24px 20px 76px;
+    }
+    .pdf-canvas-wrap {
+      background: #fff;
+      border-radius: 6px;
+      box-shadow: var(--shadow-md);
+      overflow: hidden;
+      position: relative;
+    }
+    #pdfCanvas { display: block; }
+    .pdf-text-layer {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      line-height: 1;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .pdf-text-layer span {
+      position: absolute;
+      white-space: pre;
+      color: transparent;
+      cursor: text;
+      transform-origin: 0% 0%;
+    }
+    .pdf-text-layer ::selection {
+      background: rgba(79, 70, 229, 0.24);
+      color: transparent;
+    }
+    .split-resizer {
+      width: 6px;
+      background: transparent;
+      cursor: col-resize;
+      flex-shrink: 0;
+      position: relative;
+      z-index: 12;
+      transition: background 0.14s ease;
+    }
+    .split-resizer::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 2px;
+      width: 1px;
+      background: var(--border);
+    }
+    .split-resizer:hover, .split-resizer.dragging {
+      background: var(--brand-soft);
+    }
+    .split-resizer:hover::after, .split-resizer.dragging::after {
+      background: var(--brand);
+      width: 2px;
+    }
+    .pdf-sel-menu {
+      position: fixed;
+      display: none;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 6px;
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-radius: 9px;
+      box-shadow: var(--shadow-md);
+      z-index: 160;
+    }
+    .pdf-sel-menu.show { display: inline-flex; }
+    .pdf-sel-btn {
+      border: none;
+      background: transparent;
+      color: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .pdf-sel-btn:hover { background: rgba(255, 255, 255, 0.15); }
+    .pdf-outline-pop {
+      position: absolute;
+      bottom: 62px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 300px;
+      max-height: 320px;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      box-shadow: var(--shadow-md);
+      padding: 8px;
+      display: none;
+      z-index: 25;
+    }
+    .pdf-outline-pop.show { display: block; }
+    .pdf-outline-item {
+      padding: 7px 10px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      color: var(--prose);
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .pdf-outline-item:hover { background: var(--surface-2); color: var(--brand); }
+    #pdfFallbackFrame {
+      width: 100%;
+      height: 100%;
+      border: none;
+      display: none;
+      background: #fff;
+      border-radius: 6px;
+    }
+
+    /* Floating Glass PDF Pill */
+    .pdf-float-bar {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--glass);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      padding: 5px 8px;
+      display: none;
+      align-items: center;
+      gap: 4px;
+      box-shadow: var(--shadow-md);
+      z-index: 10;
+    }
+    .pdf-float-bar.visible { display: flex; }
+    .pill-btn {
+      height: 28px;
+      min-width: 28px;
+      padding: 0 8px;
+      border-radius: 999px;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .pill-btn:hover { background: var(--surface-2); }
+    .pill-sep {
+      width: 1px;
+      height: 14px;
+      background: var(--border-strong);
+      margin: 0 4px;
+    }
+    .page-counter {
+      font-size: 12px;
+      color: var(--muted);
+      padding: 0 6px;
+      font-variant-numeric: tabular-nums;
+    }
+    .jump-toast {
+      position: absolute;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      background: var(--accent);
+      color: var(--accent-fg);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 6px 14px;
+      border-radius: 999px;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s ease;
+      box-shadow: var(--shadow-md);
+      z-index: 15;
+    }
+    .jump-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Right: Editorial Reading Pane */
+    .reader-pane {
+      width: 50%;
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      min-width: 340px;
+    }
+
+    /* Segmented Tabs */
+    .seg-bar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 10px 24px 0;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+    .seg-tab {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 8px 12px 10px;
+      cursor: pointer;
+      position: relative;
+      transition: color 0.15s ease;
+    }
+    .seg-tab:hover { color: var(--text); }
+    .seg-tab.active {
+      color: var(--text);
+      font-weight: 600;
+    }
+    .seg-tab.active::after {
+      content: "";
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      bottom: -1px;
+      height: 2px;
+      background: var(--brand);
+      border-radius: 2px;
+    }
+    .read-progress-track {
+      height: 2px;
+      width: 100%;
+      background: transparent;
+      flex-shrink: 0;
+    }
+    .read-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--brand);
+      transition: width 0.1s linear;
+    }
+
+    .reader-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 30px 36px 48px;
+    }
+    .tab-panel {
+      display: none;
+      max-width: 680px;
+      margin: 0 auto;
+    }
+    .tab-panel.active { display: block; }
+
+    /* Editorial Typography */
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--brand);
+      margin-bottom: 10px;
+    }
+    .hero-title {
+      font-family: var(--font-serif);
+      font-size: 27px;
+      font-weight: 600;
+      line-height: 1.3;
+      letter-spacing: -0.015em;
+      margin: 0 0 8px;
+      color: var(--text);
+    }
+    .hero-sub {
+      font-size: 13.5px;
+      color: var(--muted);
+      margin: 0 0 22px;
+      line-height: 1.55;
+    }
+    .callout {
+      background: var(--brand-soft);
+      border: 1px solid var(--brand-border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      font-size: 14.5px;
+      line-height: 1.7;
+      color: var(--text);
+      margin-bottom: 24px;
+    }
+    .section-block {
+      padding: 22px 0;
+      border-top: 1px solid var(--border);
+    }
+    .section-block:first-child { border-top: none; padding-top: 0; }
+    .section-h {
+      font-family: var(--font-serif);
+      font-size: 16.5px;
+      font-weight: 600;
+      color: var(--text);
+      margin: 0 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .prose {
+      font-size: 14px;
+      line-height: 1.75;
+      color: var(--prose);
+      margin: 0 0 10px;
+    }
+    .clean-ul {
+      margin: 6px 0 0;
+      padding-left: 18px;
+      color: var(--prose);
+      font-size: 14px;
+      line-height: 1.75;
+    }
+    .clean-ul li { margin-bottom: 6px; }
+
+    /* Walkthrough Timeline */
+    .timeline {
+      border-left: 2px solid var(--border-strong);
+      margin-left: 6px;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .tl-item { position: relative; }
+    .tl-item::before {
+      content: "";
+      position: absolute;
+      left: -24px;
+      top: 6px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--brand);
+      border: 2px solid var(--surface);
+    }
+    .tl-actor {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 2px;
+    }
+    .tl-action {
+      font-size: 13.5px;
+      line-height: 1.65;
+      color: var(--prose);
+    }
+
+    /* Method Step */
+    .step-item {
+      padding: 18px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .step-item:last-child { border-bottom: none; }
+    .step-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-right: 8px;
+      flex-shrink: 0;
+    }
+    .step-title {
+      font-size: 15px;
+      font-weight: 650;
+      color: var(--text);
+      line-height: 1.4;
+      display: flex;
+      align-items: flex-start;
+    }
+    .page-link {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      border-radius: 6px;
+      padding: 3px 9px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .page-link:hover {
+      border-color: var(--brand);
+      color: var(--brand);
+      background: var(--brand-soft);
+    }
+    .intuition-line {
+      font-size: 13.5px;
+      color: var(--text);
+      background: var(--surface-2);
+      border-radius: 8px;
+      padding: 9px 12px;
+      margin-bottom: 10px;
+      line-height: 1.6;
+    }
+    .why-note {
+      font-size: 13px;
+      color: var(--muted);
+      padding-left: 12px;
+      border-left: 2px solid var(--emerald);
+      margin-top: 10px;
+      line-height: 1.6;
+    }
+    .step-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .deep-box {
+      margin-top: 12px;
+      padding: 14px 16px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 13.5px;
+      line-height: 1.75;
+      color: var(--prose);
+      white-space: pre-wrap;
+      display: none;
+    }
+    .fig-preview {
+      margin-top: 12px;
+      max-width: 100%;
+      max-height: 220px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      cursor: zoom-in;
+      object-fit: contain;
+      background: #fff;
+    }
+
+    /* Mermaid */
+    .mermaid-wrap {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 16px;
+      overflow-x: auto;
+      text-align: center;
+      cursor: zoom-in;
+    }
+    .mermaid-wrap svg {
+      max-width: 100%;
+      height: auto;
+      min-width: 320px;
+    }
+
+    /* Key Highlight Marks (Restrained Indigo / Slate Editorial Marks) */
+    .hl-num {
+      background: var(--brand-soft);
+      color: var(--brand);
+      font-weight: 600;
+      padding: 1px 5px;
+      border-radius: 5px;
+    }
+    .hl-term {
+      background: var(--emerald-soft);
+      color: var(--emerald);
+      font-weight: 550;
+      padding: 1px 5px;
+      border-radius: 5px;
+    }
+    .hl-lead {
+      color: var(--text);
+      font-weight: 600;
+    }
+    .hl-en {
+      color: inherit;
+      font-weight: inherit;
+    }
+
+    /* Warning Box */
+    .warn-box {
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .warn-box .section-h { color: var(--amber); }
+
+    /* Tags */
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--prose);
+      border: 1px solid var(--border);
+    }
+    .chip-click {
+      cursor: pointer;
+      color: var(--brand);
+      background: var(--brand-soft);
+      border-color: var(--brand-border);
+    }
+    .chip-click:hover { opacity: 0.82; }
+
+    /* Q&A Full Tab */
+    .qa-wrap {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+    .qa-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-bottom: 16px;
+    }
+    .qa-bubble {
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 13.5px;
+      line-height: 1.65;
+    }
+    .qa-q {
+      background: var(--surface-2);
+      color: var(--text);
+      font-weight: 600;
+      align-self: flex-end;
+      max-width: 88%;
+    }
+    .qa-a {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--prose);
+      white-space: pre-wrap;
+    }
+    .qa-input-row {
+      display: flex;
+      gap: 8px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+    .qa-input-row input {
+      flex: 1;
+      height: 38px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 0 14px;
+      font-size: 13.5px;
+      outline: none;
+    }
+    .qa-input-row input:focus { border-color: var(--brand); background: var(--surface); }
+
+    /* Library Workspace (Craft Docs / macOS Grouped Sheet aesthetic) */
+    .studio-home {
+      flex: 1;
+      overflow-y: auto;
+      background: var(--bg);
+      padding: 24px 32px 48px;
+    }
+    .lib-shell {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .lib-import-bar {
+      padding: 7px 10px 7px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(246, 241, 228, 0.88);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: border-color 0.16s ease;
+    }
+    .lib-import-bar:focus-within {
+      border-color: var(--brand);
+    }
+    .lib-import-bar.drag-over {
+      background: var(--brand-soft);
+      border-style: dashed;
+      border-color: var(--brand);
+    }
+    .lib-import-input {
+      flex: 1;
+      height: 34px;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      padding: 0 4px;
+      font-size: 13.5px;
+      outline: none;
+      min-width: 0;
+    }
+    .lib-import-input::placeholder { color: var(--muted); }
+    .lib-sheet {
+      background: rgba(246, 241, 228, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .lib-list-head {
+      padding: 10px 22px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(241, 243, 248, 0.55);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 156px 92px 76px;
+      gap: 14px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--muted);
+      letter-spacing: 0.02em;
+    }
+    body[data-theme="dark"] .lib-list-head { background: rgba(255, 255, 255, 0.02); }
+    .lib-rows {
+      display: flex;
+      flex-direction: column;
+    }
+    .lib-row {
+      padding: 15px 22px;
+      border-bottom: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 156px 92px 76px;
+      gap: 14px;
+      align-items: center;
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+    .lib-row:last-child { border-bottom: none; }
+    .lib-row:hover { background: rgba(0, 113, 227, 0.03); }
+    .lib-row.is-selected { background: rgba(0, 113, 227, 0.07); }
+    .lib-chk-hit {
+      width: 34px;
+      height: 34px;
+      margin: -6px 0 -6px -8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .lib-chk-hit:hover { background: rgba(0, 113, 227, 0.08); }
+    .lib-chk-hit input {
+      width: 16px;
+      height: 16px;
+      margin: 0;
+      accent-color: var(--brand);
+      cursor: pointer;
+    }
+    .lib-row-main { min-width: 0; }
+    .lib-row-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.45;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .lib-row-sub {
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.5;
+      margin-top: 3px;
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .lib-tag {
+      display: inline-block;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--brand);
+      background: var(--brand-soft);
+      padding: 3px 9px;
+      border-radius: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+    .lib-id {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .lib-state {
+      font-size: 12px;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .lib-state.ingested { color: var(--emerald); font-weight: 600; }
+    .lib-state-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--border-strong);
+      flex-shrink: 0;
+    }
+    .lib-state.ingested .lib-state-dot { background: var(--emerald); }
+    .lib-saved-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+    .lib-search {
+      height: 31px;
+      width: 224px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 0 11px;
+      font-size: 12.5px;
+      outline: none;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .lib-search:focus { border-color: var(--brand-border); background: var(--surface); }
+    .lib-empty {
+      padding: 56px 24px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+
+    @media (max-width: 900px) {
+      .sidebar { display: none; }
+      .studio-home { padding: 14px 14px 28px; }
+      .lib-list-head { display: none; }
+      .lib-row {
+        grid-template-columns: 1fr;
+        gap: 6px;
+        padding: 13px 16px;
+      }
+      .lib-import-bar { flex-wrap: wrap; }
+      .lib-search { width: 136px; }
+    }
+
+    /* Empty Welcome */
+    .empty-hero {
+      max-width: 440px;
+      margin: 64px auto;
+      text-align: center;
+    }
+    .empty-hero h2 { font-family: var(--font-serif); font-size: 24px; margin: 0 0 10px; font-weight: 600; }
+    .empty-hero p { font-size: 14px; color: var(--muted); line-height: 1.7; margin: 0 0 22px; }
+    .empty-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+
+    /* Status Banner */
+    .banner {
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      margin-bottom: 16px;
+      display: none;
+    }
+    .banner.info { display: block; background: var(--brand-soft); color: var(--brand); border: 1px solid var(--brand-border); }
+    .banner.success { display: block; background: var(--emerald-soft); color: var(--emerald); border: 1px solid var(--emerald); }
+    .banner.error { display: block; background: rgba(239, 68, 68, 0.1); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.3); }
+
+    /* Drawers & Modals */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(4px);
+      display: none;
+      z-index: 120;
+    }
+    .overlay.open { display: flex; }
+    .overlay-center { align-items: center; justify-content: center; padding: 20px; }
+    .overlay-right { justify-content: flex-end; }
+
+    .dialog {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      width: 520px;
+      max-width: 100%;
+      max-height: 86vh;
+      overflow-y: auto;
+      padding: 22px 24px;
+      box-shadow: var(--shadow-md);
+    }
+    .dialog h3 { margin: 0 0 6px; font-size: 16px; }
+    .dialog p.sub { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+    .field-input {
+      width: 100%;
+      height: 40px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 0 14px;
+      font-size: 13.5px;
+      outline: none;
+      margin-bottom: 12px;
+    }
+    .field-input:focus { border-color: var(--brand); background: var(--surface); }
+
+    .drawer {
+      width: 520px;
+      max-width: 96vw;
+      height: 100vh;
+      background: var(--bg);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      box-shadow: var(--shadow-md);
+    }
+    .drawer-head {
+      padding: 16px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 20px;
+    }
+    /* Full-Canvas Daily Radar View */
+    .radar-view {
+      flex: 1;
+      overflow-y: auto;
+      background: var(--bg);
+      padding: 24px 32px 56px;
+      display: none;
+    }
+    .radar-shell {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .radar-trend-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 22px;
+    }
+    body[data-theme="dark"] .radar-trend-card {
+      background: var(--surface);
+      border-color: var(--border);
+    }
+    .radar-trend-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--brand);
+      margin-bottom: 6px;
+    }
+    .radar-trend-text {
+      font-size: 14px;
+      line-height: 1.75;
+      color: var(--text);
+      margin: 0;
+    }
+    .radar-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+      align-items: stretch;
+    }
+    .radar-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px 22px 18px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .radar-card:hover {
+      border-color: var(--brand-border);
+      box-shadow: 0 6px 22px rgba(15, 23, 42, 0.06);
+    }
+    .radar-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .radar-card-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    .radar-rank {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--brand);
+    }
+    .radar-score {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--emerald);
+      background: var(--emerald-soft);
+      padding: 2px 8px;
+      border-radius: 6px;
+      flex-shrink: 0;
+    }
+    .radar-card-title {
+      font-size: 16px;
+      font-weight: 650;
+      line-height: 1.42;
+      color: var(--text);
+      margin: 0 0 5px;
+    }
+    .radar-card-en {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.45;
+      margin-bottom: 8px;
+    }
+    .radar-card-authors {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+    .radar-card-authors strong { color: var(--brand); font-weight: 600; }
+    .radar-card-liner {
+      font-size: 13.5px;
+      line-height: 1.7;
+      color: var(--prose);
+      margin: 0 0 12px;
+    }
+    .radar-card-why {
+      font-size: 12.5px;
+      line-height: 1.65;
+      color: var(--muted);
+      background: var(--surface-2);
+      border-radius: 9px;
+      padding: 10px 13px;
+      margin-bottom: 16px;
+    }
+    .radar-card-foot {
+      margin-top: auto;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .radar-empty-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 56px 28px;
+      text-align: center;
+      box-shadow: var(--shadow-sm);
+    }
+    .radar-empty-box h3 { margin: 0 0 8px; font-size: 17px; color: var(--text); }
+    .radar-empty-box p { margin: 0 0 20px; font-size: 13.5px; color: var(--muted); line-height: 1.65; }
+    @media (max-width: 960px) {
+      .radar-view { padding: 14px 14px 32px; }
+      .radar-grid { grid-template-columns: 1fr; gap: 14px; }
+    }
+
+    .history-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      margin-bottom: 8px;
+      cursor: pointer;
+    }
+    .history-item:hover { border-color: var(--brand); }
+
+    /* Mobile Responsive */
+    .mobile-nav { display: none; }
+    @media (max-width: 900px) {
+      .app-shell { flex-direction: column; height: 100dvh; }
+      .rail { display: none; }
+      .topbar { padding: 0 14px; height: 48px; }
+      .doc-title { max-width: 190px; font-size: 13px; }
+      .doc-badge { display: none; }
+      .pdf-pane, .reader-pane { width: 100%; min-width: 0; border-right: none; display: none; }
+      body.m-reader .reader-pane { display: flex; }
+      body.m-pdf .pdf-pane { display: flex; }
+      .seg-bar { padding: 6px 12px 0; overflow-x: auto; }
+      .reader-body { padding: 16px 16px 28px; }
+      .mobile-nav {
+        display: flex;
+        height: 54px;
+        background: var(--surface);
+        border-top: 1px solid var(--border);
+        flex-shrink: 0;
+      }
+      .m-tab {
+        flex: 1;
+        border: none;
+        background: transparent;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .m-tab.active { color: var(--brand); }
+    }
+
+    /* TikTok-Style Vertical Swipe Paper Feed */
+    .feed-overlay {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      z-index: 95;
+      display: none;
+      flex-direction: column;
+    }
+    .feed-overlay.open { display: flex; }
+    .feed-topbar {
+      height: 52px;
+      padding: 0 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+      z-index: 5;
+    }
+    .feed-filterbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 24px;
+      background: var(--bg);
+      overflow-x: auto;
+      scrollbar-width: none;
+      flex-shrink: 0;
+    }
+    .feed-filterbar::-webkit-scrollbar { display: none; }
+    .filter-pill {
+      border: none;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--font-serif);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 0;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.14s ease, border-color 0.14s ease;
+    }
+    .filter-pill:hover { color: var(--text); }
+    .filter-pill.active {
+      background: transparent;
+      color: var(--brand);
+      border-bottom-color: var(--brand);
+      font-weight: 700;
+    }
+    .audio-bar {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 24px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .audio-bar.open { display: flex; }
+    .audio-bar audio { height: 32px; flex: 1; max-width: 480px; }
+    .feed-scroller {
+      flex: 1;
+      overflow-y: auto;
+      scroll-snap-type: y mandatory;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-y: contain;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    .feed-scroller::-webkit-scrollbar { display: none; }
+    .feed-slide {
+      height: calc(100dvh - 98px);
+      scroll-snap-align: start;
+      display: flex;
+      padding: 4px 24px 20px;
+      contain: layout paint style;
+    }
+    .feed-card {
+      width: 100%;
+      height: 100%;
+      background: rgba(250, 247, 240, 0.80);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(140, 109, 50, 0.22);
+      border-radius: 16px;
+      padding: 0;
+      box-shadow: 0 12px 38px rgba(24, 21, 16, 0.12);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+      position: relative;
+      touch-action: pan-y;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body[data-theme="dark"] .feed-card {
+      background: rgba(34, 32, 27, 0.90);
+      border-color: rgba(237, 230, 214, 0.12);
+    }
+    .feed-card.dragging {
+      cursor: grabbing;
+      will-change: transform;
+      transition: none !important;
+    }
+    .feed-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0;
+      align-items: stretch;
+    }
+    .feed-visual-col {
+      background: rgba(226, 218, 198, 0.55);
+      border-right: 1px solid var(--border-strong);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 28px 32px;
+      position: relative;
+      min-height: 0;
+    }
+    body[data-theme="dark"] .feed-visual-col {
+      background: rgba(22, 21, 17, 0.65);
+    }
+    .feed-thumb {
+      width: auto;
+      height: 100%;
+      max-width: 100%;
+      max-height: 100%;
+      display: block;
+      object-fit: contain;
+      border-radius: 6px;
+      cursor: zoom-in;
+      background: #ffffff;
+      border: 1px solid rgba(15, 23, 42, 0.06);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06), 0 16px 38px rgba(15, 23, 42, 0.11);
+      opacity: 0;
+      transition: opacity 0.26s ease, transform 0.22s ease;
+    }
+    .feed-thumb:hover { transform: scale(1.008); }
+    .feed-thumb.loaded { opacity: 1; }
+    .feed-meta-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .feed-meta-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    .feed-eyebrow {
+      font-family: var(--font-serif);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(140, 109, 50, 0.30);
+      background: rgba(140, 109, 50, 0.10);
+      color: var(--brand);
+      letter-spacing: 0.03em;
+    }
+    .feed-eyebrow.venue {
+      background: var(--text);
+      border-color: var(--text);
+      color: #f4e6c2;
+    }
+    .feed-meta-inline {
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .feed-gh-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--emerald);
+      background: var(--emerald-soft);
+      padding: 3px 10px;
+      border-radius: 999px;
+      text-decoration: none;
+      transition: opacity 0.14s ease;
+      flex-shrink: 0;
+    }
+    .feed-gh-pill:hover { opacity: 0.82; }
+    .feed-authors {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-bottom: 18px;
+      line-height: 1.55;
+    }
+    .feed-authors strong {
+      color: var(--brand);
+      font-weight: 600;
+    }
+    .feed-highlight {
+      background: rgba(140, 109, 50, 0.085);
+      border: 1px solid rgba(140, 109, 50, 0.24);
+      border-radius: 12px;
+      padding: 15px 18px;
+      margin-bottom: 18px;
+      font-size: 14px;
+      line-height: 1.75;
+      color: var(--text);
+      font-weight: 500;
+    }
+    body[data-theme="dark"] .feed-highlight {
+      background: var(--surface-2);
+      border-color: var(--border);
+    }
+    .feed-highlight-kicker {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--brand);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+    }
+    .feed-kind-pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 5px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--prose);
+      letter-spacing: 0;
+    }
+    .feed-kp-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 11px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(79, 70, 229, 0.12);
+    }
+    .feed-kp-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      background: rgba(255, 252, 245, 0.78);
+      border: 1px solid rgba(45, 42, 34, 0.12);
+      padding: 3px 11px;
+      border-radius: 999px;
+    }
+    body[data-theme="dark"] .feed-kp-chip {
+      background: rgba(212, 175, 106, 0.12);
+      border-color: rgba(212, 175, 106, 0.28);
+      color: #f3ede0;
+    }
+    body[data-theme="dark"] .lib-sheet,
+    body[data-theme="dark"] .lib-import-bar {
+      background: rgba(26, 24, 20, 0.88);
+    }
+    body[data-theme="dark"] .btn-primary {
+      color: #141311;
+      font-weight: 600;
+    }
+    .feed-kp-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--brand);
+      flex-shrink: 0;
+    }
+    .feed-spec-list {
+      display: flex;
+      flex-direction: column;
+    }
+    .feed-spec-row {
+      display: grid;
+      grid-template-columns: 78px minmax(0, 1fr);
+      gap: 14px;
+      padding: 13px 0;
+      border-top: 1px solid var(--border);
+      align-items: start;
+    }
+    .feed-spec-row:first-child { border-top: none; padding-top: 2px; }
+    .feed-spec-key {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 2px;
+      padding: 3px 9px;
+      border-radius: 7px;
+      border: none;
+      font-family: var(--font-serif);
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      line-height: 1.35;
+      width: fit-content;
+    }
+    .feed-spec-key.is-problem {
+      background: rgba(143, 114, 69, 0.12);
+      color: #7c5e31;
+    }
+    .feed-spec-key.is-method {
+      background: rgba(53, 96, 82, 0.11);
+      color: var(--brand);
+    }
+    .feed-spec-key.is-result {
+      background: rgba(45, 90, 76, 0.12);
+      color: var(--emerald);
+    }
+    body[data-theme="dark"] .feed-spec-key.is-problem {
+      background: rgba(251, 113, 133, 0.14);
+      color: #fda4af;
+    }
+    .feed-spec-num {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px;
+      font-weight: 700;
+      opacity: 0.78;
+    }
+    .feed-spec-val {
+      font-size: 14px;
+      line-height: 1.76;
+      color: var(--prose);
+      overflow-wrap: anywhere;
+    }
+    .hl-focus {
+      color: var(--text);
+      font-weight: 650;
+      padding: 0 3px;
+      border-radius: 4px;
+      background: rgba(79, 70, 229, 0.085);
+    }
+    .hl-focus.is-problem { background: rgba(225, 29, 72, 0.08); color: #9f1239; }
+    .hl-focus.is-method { background: rgba(79, 70, 229, 0.085); color: #3730a3; }
+    .hl-focus.is-result { background: rgba(5, 150, 105, 0.1); color: #065f46; }
+    body[data-theme="dark"] .hl-focus.is-problem { background: rgba(251, 113, 133, 0.15); color: #fecdd3; }
+    body[data-theme="dark"] .hl-focus.is-method { background: rgba(129, 140, 248, 0.18); color: #e0e7ff; }
+    body[data-theme="dark"] .hl-focus.is-result { background: rgba(52, 211, 153, 0.15); color: #a7f3d0; }
+    .hl-kw {
+      color: var(--text);
+      font-weight: 600;
+      box-shadow: inset 0 -2px 0 rgba(79, 70, 229, 0.28);
+    }
+    .feed-worth {
+      margin-top: 12px;
+      padding: 11px 14px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border-left: 3px solid var(--emerald);
+      font-size: 13px;
+      line-height: 1.65;
+      color: var(--prose);
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+    .feed-worth-tag {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--emerald);
+      background: var(--emerald-soft);
+      padding: 2px 7px;
+      border-radius: 5px;
+      flex-shrink: 0;
+    }
+    .feed-kw-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .feed-kw {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 500;
+    }
+    .feed-card-bar {
+      margin-top: auto;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .feed-swipe-cue {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .feed-row {
+      padding: 10px 0;
+      border-top: 1px solid var(--border);
+      font-size: 13.5px;
+      line-height: 1.7;
+      color: var(--prose);
+    }
+    .feed-row-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .dot-ind { display: none; }
+
+    /* Shimmer Skeleton (Vercel / Shadcn style) */
+    @keyframes pwShimmer {
+      0% { background-position: -220% 0; }
+      100% { background-position: 220% 0; }
+    }
+    .skel-line {
+      height: 13px;
+      border-radius: 6px;
+      background: linear-gradient(90deg, var(--surface-2) 25%, var(--border) 50%, var(--surface-2) 75%);
+      background-size: 220% 100%;
+      animation: pwShimmer 1.5s infinite linear;
+      margin-bottom: 10px;
+    }
+    .fade-in-up {
+      animation: pwFadeUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes pwFadeUp {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Command Palette (Linear / Raycast Ctrl+K) */
+    .cmd-dialog {
+      background: var(--glass);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      width: 560px;
+      max-width: 94vw;
+      overflow: hidden;
+      box-shadow: var(--shadow-md);
+    }
+    .cmd-input {
+      width: 100%;
+      height: 50px;
+      border: none;
+      border-bottom: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      padding: 0 18px;
+      font-size: 14.5px;
+      outline: none;
+    }
+    .cmd-list {
+      max-height: 360px;
+      overflow-y: auto;
+      padding: 8px;
+    }
+    .cmd-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-size: 13.5px;
+      color: var(--text);
+      transition: background 0.1s ease;
+    }
+    .cmd-item:hover, .cmd-item.selected {
+      background: var(--brand-soft);
+      color: var(--brand);
+    }
+    .cmd-item-sub { font-size: 11.5px; color: var(--muted); }
+    .feed-info-col {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+      overflow-y: auto;
+      padding: 28px 36px;
+      scrollbar-width: none;
+      background: linear-gradient(180deg, rgba(252, 251, 248, 0.92) 0%, rgba(252, 251, 248, 0.72) 100%);
+    }
+    body[data-theme="dark"] .feed-info-col {
+      background: rgba(26, 26, 24, 0.88);
+    }
+    .feed-info-col::-webkit-scrollbar { display: none; }
+    .feed-title {
+      font-family: var(--font-serif);
+      font-size: 23px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      line-height: 1.42;
+      margin: 0 0 6px;
+      color: var(--text);
+      overflow-wrap: anywhere;
+    }
+    .feed-en {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-bottom: 8px;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+    .feed-footer {
+      margin-top: auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+    @media (max-width: 900px) {
+      .feed-slide { padding: 8px; }
+      .feed-card { padding: 14px; border-radius: 14px; overflow-y: auto; scrollbar-width: none; }
+      .feed-card::-webkit-scrollbar { display: none; }
+      .feed-grid { grid-template-columns: 1fr; gap: 12px; }
+      .feed-visual-col { height: 220px; flex-shrink: 0; }
+      .feed-thumb { max-height: 200px; }
+      .feed-title { font-size: 19px; }
+      .feed-row { padding: 9px 0; font-size: 13.5px; }
+      .cmd-trigger { display: none; }
+    }
+    .feed-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+    .swipe-hint {
+      position: absolute;
+      top: 18px;
+      right: 18px;
+      background: var(--emerald);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 12px;
+      border-radius: 999px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s ease;
+    }
+  </style>
+</head>
+<body class="m-reader" data-theme="light">
+  <div class="app-shell">
+    <!-- Left Navigation Sidebar -->
+    <aside class="sidebar" id="appSidebar">
+      <div class="sb-head">
+        <div class="sb-brand" onclick="returnToStudioHome()">
+          <span class="seal-mark">卷</span>
+          <span>Paper Wiki</span>
+        </div>
+      </div>
+
+      <button class="sb-search" onclick="openCmdPalette()">
+        <span>搜索或跳转...</span>
+        <span class="kbd">Ctrl K</span>
+      </button>
+
+      <nav class="sb-nav">
+        <div class="sb-section" style="padding-top:4px;">探索</div>
+        <button class="sb-item" id="navFeed" onclick="openFeed()">
+          <span class="sb-item-l">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            <span>发现流</span>
+          </span>
+        </button>
+        <button class="sb-item" id="navRadar" onclick="openRadar()">
+          <span class="sb-item-l">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
+            <span>今日雷达</span>
+          </span>
+        </button>
+
+        <div class="sb-section">论文库</div>
+        <button class="sb-item active" id="navCached" data-stab="cached" onclick="selectLibraryView('cached')">
+          <span class="sb-item-l">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            <span>全部已精读</span>
+          </span>
+          <span class="sb-count" id="tabCountCached">0</span>
+        </button>
+        <button class="sb-item" id="navSaved" data-stab="saved" onclick="selectLibraryView('saved')">
+          <span class="sb-item-l">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+            <span>想看书架</span>
+          </span>
+          <span class="sb-count" id="tabCountSaved">0</span>
+        </button>
+        <button class="sb-item" id="navIngested" data-stab="ingested" onclick="selectLibraryView('ingested')">
+          <span class="sb-item-l">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="20 6 9 17 4 12"/></svg>
+            <span>已入库 Obsidian</span>
+          </span>
+          <span class="sb-count" id="tabCountIngested">0</span>
+        </button>
+
+        <div class="sb-section">工具</div>
+        <button class="sb-item" onclick="openWikiIntelModal()">
+          <span class="sb-item-l">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span>知识库问答与周报</span>
+          </span>
+        </button>
+        <button class="sb-item" onclick="openAddModal()">
+          <span class="sb-item-l">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>导入 PDF / arXiv</span>
+          </span>
+        </button>
+        <button class="sb-item" onclick="openSettingsModal()">
+          <span class="sb-item-l">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>兴趣画像与设置</span>
+          </span>
+        </button>
+      </nav>
+
+      <div class="sb-foot">
+        <span class="sb-model" id="vaultStatusInfo">—</span>
+        <button class="icon-btn" id="themeToggleBtn" data-tip="切换深浅色" onclick="toggleTheme()" style="width:26px;height:26px;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" style="width:14px;height:14px;"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="workspace">
+      <header class="topbar" style="height:46px;padding:0 20px;">
+        <div class="topbar-left">
+          <button class="btn" id="backToHomeBtn" style="display:none;height:28px;padding:0 9px;" onclick="returnToStudioHome()">← 论文库</button>
+          <span class="doc-title" id="topDocTitle">全部已精读</span>
+          <span class="doc-badge" id="topDocBadge" style="display:none;"></span>
+        </div>
+        <div class="topbar-actions" id="homeTopActions">
+          <input id="studioFilterInput" class="lib-search" type="text" placeholder="筛选标题、主题或 ID..." oninput="renderStudioGrid()" />
+          <button class="btn" onclick="openFeed()">发现流</button>
+        </div>
+        <div class="topbar-actions" id="radarTopActions" style="display:none;">
+          <button id="radarVenueBtn" class="btn" onclick="fetchTodayRadar('venues')">权威顶会</button>
+          <button id="radarFetchBtn" class="btn btn-primary" onclick="fetchTodayRadar('all')">综合拉取</button>
+        </div>
+        <div class="topbar-actions" id="paperTopActions" style="display:none;">
+          <button class="btn" id="listenBtn" onclick="playPaperAudio()">语音导读</button>
+          <button class="btn" id="reanalyzeBtn" onclick="reanalyzeCurrentPaper()">重新精读</button>
+          <button class="btn" onclick="openExportModal()">导出 / 分享</button>
+          <button class="btn btn-emerald" id="ingestBtn" onclick="ingestToObsidian()">收录进 Obsidian</button>
+        </div>
+      </header>
+
+      <div id="audioBar" class="audio-bar">
+        <span style="font-size:12.5px;font-weight:600;color:var(--text);">中文语音导读</span>
+        <audio id="paperAudioEl" controls></audio>
+        <button class="btn" style="height:26px;font-size:11.5px;padding:0 8px;" onclick="setAudioRate(1.0)">1.0x</button>
+        <button class="btn" style="height:26px;font-size:11.5px;padding:0 8px;" onclick="setAudioRate(1.25)">1.25x</button>
+        <button class="btn" style="height:26px;font-size:11.5px;padding:0 8px;" onclick="setAudioRate(1.5)">1.5x</button>
+        <button class="btn" style="height:26px;font-size:11.5px;padding:0 8px;" onclick="closeAudioBar()">关闭</button>
+      </div>
+
+      <div id="statusBanner" class="banner" style="margin:10px 24px 0;flex-shrink:0;"></div>
+
+      <!-- State A: Porcelain Grouped Library Sheet (shown when no paper is open) -->
+      <main id="studioHome" class="studio-home">
+        <div class="lib-shell">
+          <form class="lib-import-bar" id="studioOmniBox" onsubmit="analyzeFromStudio(event)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--muted);flex-shrink:0;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="studioArxivInput" class="lib-import-input" type="text" placeholder="粘贴 arXiv ID / 链接（如 2611.36826），或直接将本地 PDF 拖放至此..." />
+            <label class="btn" style="cursor:pointer;">
+              选择 PDF
+              <input type="file" accept=".pdf" style="display:none;" onchange="uploadLocalPdf(event)" />
+            </label>
+            <button type="submit" class="btn btn-primary">开始精读</button>
+          </form>
+          <div class="lib-sheet">
+            <div class="lib-list-head" id="libListHead">
+              <span>论文</span>
+              <span>专题</span>
+              <span>编号</span>
+              <span style="text-align:right;">状态</span>
+            </div>
+            <div id="studioPaperGrid" class="lib-rows"></div>
+          </div>
+        </div>
+      </main>
+
+      <!-- State A2: Full-Canvas Daily Radar Briefing View -->
+      <main id="radarView" class="radar-view">
+        <div class="radar-shell" id="radarBody">
+          <div class="radar-empty-box">
+            <h3>今日高质量论文雷达</h3>
+            <p>汇总每日大厂前沿、arXiv 预印本与 CCF-A / 安全四大顶会论文，AI 自动评分排序并生成当日趋势综述。</p>
+            <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
+              <button class="btn btn-primary" onclick="fetchTodayRadar('all')">综合拉取（预印本 + 顶会）</button>
+              <button class="btn" onclick="fetchTodayRadar('venues')">仅拉取权威顶会</button>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- State B: Dual-Pane Reader (shown when a paper is active) -->
+      <div class="split" id="readerSplit" style="display:none;">
+        <!-- Left: PDF Canvas -->
+        <section class="pdf-pane" id="pdfPane">
+          <div id="jumpToast" class="jump-toast">已定位</div>
+          <div class="pdf-stage" id="pdfStage">
+            <div class="empty-hero" id="pdfEmpty" style="display:none;">
+              <h2>正在加载原版 PDF...</h2>
+            </div>
+            <div class="pdf-canvas-wrap" id="pdfCanvasWrap" style="display:none;">
+              <canvas id="pdfCanvas"></canvas>
+              <div id="pdfTextLayer" class="pdf-text-layer"></div>
+            </div>
+            <iframe id="pdfFallbackFrame"></iframe>
+          </div>
+
+          <div id="pdfOutlinePop" class="pdf-outline-pop"></div>
+
+          <div id="pdfFloatBar" class="pdf-float-bar">
+            <button class="pill-btn" onclick="changePage(-1)">‹</button>
+            <span class="page-counter" id="pageInfo">1 / 1</span>
+            <button class="pill-btn" onclick="changePage(1)">›</button>
+            <span class="pill-sep"></span>
+            <button class="pill-btn" onclick="changeScale(-0.15)">−</button>
+            <button class="pill-btn" onclick="changeScale(0.15)">+</button>
+            <span class="pill-sep"></span>
+            <button class="pill-btn" onclick="togglePdfOutline()" title="章节目录">目录</button>
+            <span id="pdfSelActions" style="display:none;align-items:center;gap:2px;">
+              <span class="pill-sep"></span>
+              <button class="pill-btn" style="color:var(--brand);" onmousedown="event.preventDefault()" onclick="handlePdfSelectionAction('explain')">解释选中</button>
+              <button class="pill-btn" style="color:var(--brand);" onmousedown="event.preventDefault()" onclick="handlePdfSelectionAction('translate')">翻译</button>
+              <button class="pill-btn" style="color:var(--emerald);" onmousedown="event.preventDefault()" onclick="handlePdfSelectionAction('excerpt')">摘录</button>
+            </span>
+          </div>
+        </section>
+
+        <div id="splitResizer" class="split-resizer" title="拖拽调整左右栏宽度"></div>
+
+        <!-- Right: Editorial Reader -->
+        <section class="reader-pane" id="readerPane" style="flex:1;width:auto;">
+          <nav class="seg-bar" id="segBar" style="display:none;">
+            <button class="seg-tab active" data-tab="overview" onclick="switchTab('overview')">总览与案例</button>
+            <button class="seg-tab" data-tab="method" onclick="switchTab('method')">方法详拆</button>
+            <button class="seg-tab" data-tab="eval" onclick="switchTab('eval')">实验与评估</button>
+            <button class="seg-tab" data-tab="notes" onclick="switchTab('notes')">我的批注</button>
+            <button class="seg-tab" data-tab="qa" onclick="switchTab('qa')">AI 追问</button>
+          </nav>
+          <div class="read-progress-track"><div id="readProgressBar" class="read-progress-fill"></div></div>
+
+          <div class="reader-body" id="readerBody">
+            <div id="welcomeView" style="display:none;"></div>
+            <div id="tab-overview" class="tab-panel"></div>
+            <div id="tab-method" class="tab-panel"></div>
+            <div id="tab-eval" class="tab-panel"></div>
+            <div id="tab-notes" class="tab-panel">
+              <div class="section-block">
+                <div class="section-h">
+                  <span>我的思考、划词摘录与批注</span>
+                  <span id="noteSaveStatus" style="font-size:12px;font-weight:500;color:var(--muted);">自动同步本地数据库与导出笔记</span>
+                </div>
+                <textarea id="personalNoteArea" style="width:100%;min-height:360px;border-radius:12px;border:1px solid var(--border-strong);background:var(--surface-2);color:var(--text);padding:14px 16px;font-size:13.5px;line-height:1.75;outline:none;resize:vertical;font-family:var(--font-sans);" placeholder="在这里记录你的阅读启发、复现计划，或在左侧 PDF 中划选任意段落点击「摘录到笔记」自动追加到此..."></textarea>
+                <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;">
+                  <button class="btn btn-primary" onclick="saveCurrentNote()">保存批注</button>
+                </div>
+              </div>
+            </div>
+            <div id="tab-qa" class="tab-panel" style="height:100%;">
+              <div class="qa-wrap">
+                <div id="qaList" class="qa-list">
+                  <p class="prose" style="color:var(--muted);">对当前正在看的这一页、某个公式或机制有疑问？直接在这里提问，系统会自动附带当前 PDF 页码的原文上下文，问答精华也会随「收录进 Obsidian」一并保存。</p>
+                </div>
+                <form class="qa-input-row" onsubmit="askQuestion(event)">
+                  <input id="qaInput" type="text" placeholder="针对当前页或整篇论文向 AI 导师提问..." />
+                  <button id="qaBtn" type="submit" class="btn btn-primary">发送</button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Mobile Bottom Nav -->
+      <nav class="mobile-nav">
+        <button class="m-tab" onclick="openFeed()">刷论文</button>
+        <button id="mTabReader" class="m-tab active" onclick="setMobileView('reader')">精读</button>
+        <button id="mTabPdf" class="m-tab" onclick="setMobileView('pdf')">原版 PDF</button>
+        <button class="m-tab" onclick="openRadar()">雷达</button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Add Paper Modal -->
+  <div id="addModal" class="overlay overlay-center" onclick="closeOverlay('addModal')">
+    <div class="dialog" onclick="event.stopPropagation()">
+      <h3>添加论文进行精读</h3>
+      <p class="sub">输入 arXiv 链接 / ID，或直接上传本地 PDF 文件。</p>
+      <input id="arxivInput" class="field-input" type="text" placeholder="例如：2611.27112 或 https://arxiv.org/abs/..." />
+      <div style="display:flex;gap:8px;justify-content:space-between;align-items:center;">
+        <label class="btn" style="cursor:pointer;">
+          上传本地 PDF
+          <input id="pdfUploadInput" type="file" accept=".pdf" style="display:none;" onchange="uploadLocalPdf(event)" />
+        </label>
+        <div style="display:flex;gap:8px;">
+          <button class="btn" onclick="closeOverlay('addModal')">取消</button>
+          <button id="analyzeBtn" class="btn btn-primary" onclick="analyzeArxiv()">开始精读</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- History Modal -->
+  <div id="historyModal" class="overlay overlay-center" onclick="closeOverlay('historyModal')">
+    <div class="dialog" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h3 style="margin:0;">历史精读缓存</h3>
+        <button class="btn" onclick="closeOverlay('historyModal')">关闭</button>
+      </div>
+      <div id="historyList"></div>
+    </div>
+  </div>
+
+  <!-- Reading List & Queue Modal (Right-swiped papers, analyze only on demand!) -->
+  <div id="queueModal" class="overlay overlay-center" onclick="closeOverlay('queueModal')">
+    <div class="dialog" style="width:620px;" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;">想看书架（右滑收藏 · 按需精读）</h3>
+        <div style="display:flex;gap:8px;">
+          <button class="btn" onclick="refreshJobs()">刷新状态</button>
+          <button class="btn" onclick="closeOverlay('queueModal')">关闭</button>
+        </div>
+      </div>
+      <p class="sub">右滑喜欢的论文只做本地记录、不消耗 API 额度。等你真的想看哪篇时，再点「开始精读」即可。</p>
+      <div id="queueList"></div>
+    </div>
+  </div>
+
+  <!-- Global Wiki Q&A + Weekly Digest Modal -->
+  <div id="wikiIntelModal" class="overlay overlay-center" onclick="closeOverlay('wikiIntelModal')">
+    <div class="dialog" style="width:680px;" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h3 style="margin:0;">问我的 Obsidian Wiki · 每周趋势周报</h3>
+        <div style="display:flex;gap:8px;">
+          <button id="weeklyBtn" class="btn btn-emerald" onclick="generateWeekly()">生成本周趋势周报</button>
+          <button class="btn" onclick="closeOverlay('wikiIntelModal')">关闭</button>
+        </div>
+      </div>
+      <p class="sub">基于本地向量检索（qwen3-embedding-8b）跨论文综合回答问题，或把本周读过的论文一键合成演进周报写入 03_Weekly/。</p>
+      <form onsubmit="askWholeWiki(event)" style="display:flex;gap:8px;margin-bottom:14px;">
+        <input id="wikiAskInput" class="field-input" style="margin:0;flex:1;" type="text" placeholder="例如：我读过的 Agent 安全论文里，各自防御思路和局限有啥区别？" />
+        <button id="wikiAskBtn" type="submit" class="btn btn-primary" style="height:40px;">综合检索</button>
+      </form>
+      <div id="wikiIntelOutput" style="max-height:46vh;overflow-y:auto;font-size:13.5px;line-height:1.75;color:var(--prose);white-space:pre-wrap;"></div>
+    </div>
+  </div>
+
+  <!-- Optional PIN Lock Screen (Only shown if ACCESS_TOKEN is set in .env) -->
+  <div id="authModal" class="overlay overlay-center" style="z-index:200;background:var(--bg);">
+    <div class="dialog" style="width:380px;text-align:center;">
+      <img src="/icon.jpg" style="width:56px;height:56px;border-radius:14px;margin-bottom:12px;" />
+      <h3>Paper Wiki 访问验证</h3>
+      <p class="sub">已开启局域网 / 远程口令保护，请输入 .env 中的 ACCESS_TOKEN 解锁。</p>
+      <form onsubmit="submitLogin(event)">
+        <input id="authTokenInput" class="field-input" type="password" placeholder="输入访问口令..." />
+        <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;height:38px;">解锁进入</button>
+      </form>
+      <div id="authErr" style="color:#ef4444;font-size:12.5px;margin-top:8px;"></div>
+    </div>
+  </div>
+
+  <!-- Settings & Research Profile Modal -->
+  <div id="settingsModal" class="overlay overlay-center" onclick="closeOverlay('settingsModal')">
+    <div class="dialog" style="width:560px;" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;">兴趣画像与工作区设置</h3>
+        <button class="btn" onclick="closeOverlay('settingsModal')">关闭</button>
+      </div>
+      <p class="sub">自定义你关注的研究方向、核心关键词与顶会列表（每项用逗号分隔），直接写入本地 profile.yaml。</p>
+      <div style="font-size:12px;font-weight:600;color:var(--prose);margin-bottom:5px;">关注领域（research_focus）</div>
+      <input id="setFocusInput" class="field-input" type="text" placeholder="例如：LLM 核心架构, Agent 架构, LLM 与 Agent 安全" />
+      <div style="font-size:12px;font-weight:600;color:var(--prose);margin-bottom:5px;">高优关键词（keywords）</div>
+      <input id="setKwInput" class="field-input" type="text" placeholder="例如：MCP, Tool Poisoning, DeepSeek, Reasoning, RL" />
+      <div style="font-size:12px;font-weight:600;color:var(--prose);margin-bottom:5px;">关注顶会（top_venues）</div>
+      <input id="setVenueInput" class="field-input" type="text" placeholder="例如：NeurIPS, ICLR, ICML, ACL, CCS, USENIX Security" />
+      <div id="setModelMeta" style="font-size:12px;color:var(--muted);margin-bottom:14px;"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn" onclick="closeOverlay('settingsModal')">取消</button>
+        <button class="btn btn-primary" onclick="saveUserSettings()">保存配置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Export & Share Modal -->
+  <div id="exportModal" class="overlay overlay-center" onclick="closeOverlay('exportModal')">
+    <div class="dialog" style="width:460px;" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;">导出笔记与生成分享卡片</h3>
+        <button class="btn" onclick="closeOverlay('exportModal')">关闭</button>
+      </div>
+      <p class="sub">支持导出给任意 Obsidian / Notion / 飞书用户，或生成高清长图发给实验室群。</p>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button class="btn" style="justify-content:space-between;height:38px;" onclick="exportCurrentPaper('md')"><span>下载 Markdown 笔记（含我的批注）</span><span style="color:var(--muted);">.md</span></button>
+        <button class="btn" style="justify-content:space-between;height:38px;" onclick="exportCurrentPaper('zip')"><span>打包导出 Obsidian 压缩包（含标注图页）</span><span style="color:var(--muted);">.zip</span></button>
+        <button class="btn" style="justify-content:space-between;height:38px;" onclick="copyCurrentPaperMarkdown()"><span>一键复制 Markdown（贴入 Notion / 飞书）</span><span style="color:var(--muted);">剪贴板</span></button>
+        <button class="btn btn-primary" style="justify-content:space-between;height:38px;" onclick="downloadCurrentPaperShareCard()"><span>生成高清精读分享卡片图</span><span>.png</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Compare Batch Bar (Library) -->
+  <div id="compareBar" style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--accent);color:var(--accent-fg);padding:8px 14px;border-radius:12px;font-size:13px;font-weight:500;box-shadow:var(--shadow-md);z-index:140;display:none;align-items:center;gap:12px;">
+    <span id="compareCountLabel">已选 0 篇</span>
+    <button class="btn btn-primary" style="height:28px;font-size:12px;" onclick="runMultiPaperCompare()">生成横向对比矩阵</button>
+    <button class="btn" style="height:28px;font-size:12px;background:transparent;color:inherit;border-color:rgba(255,255,255,0.25);" onclick="clearCompareSelection()">清空</button>
+  </div>
+
+  <!-- Floating PDF Selection Popover (Explain / Translate / Excerpt) -->
+  <div id="pdfSelMenu" class="pdf-sel-menu">
+    <button class="pdf-sel-btn" onmousedown="event.preventDefault()" onclick="handlePdfSelectionAction('explain')">通俗解释</button>
+    <button class="pdf-sel-btn" onmousedown="event.preventDefault()" onclick="handlePdfSelectionAction('translate')">精准翻译</button>
+    <button class="pdf-sel-btn" onmousedown="event.preventDefault()" onclick="handlePdfSelectionAction('excerpt')">摘录到笔记</button>
+  </div>
+
+  <!-- Floating Feed Toast -->
+  <div id="feedToast" style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--accent);color:var(--accent-fg);padding:10px 18px;border-radius:999px;font-size:13px;font-weight:500;box-shadow:var(--shadow-md);z-index:150;display:none;align-items:center;gap:12px;"></div>
+
+  <!-- Command Palette (Ctrl+K / Cmd+K) -->
+  <div id="cmdModal" class="overlay overlay-center" style="align-items:flex-start;padding-top:12vh;" onclick="closeOverlay('cmdModal')">
+    <div class="cmd-dialog" onclick="event.stopPropagation()">
+      <input id="cmdInput" class="cmd-input" type="text" placeholder="搜索频道、已读论文、快捷指令，或直接贴 arXiv ID 回车精读..." oninput="renderCmdList(this.value)" />
+      <div id="cmdList" class="cmd-list"></div>
+    </div>
+  </div>
+
+  <!-- Generic Preview Modal (Figure Zoom / Concept Card) -->
+  <div id="previewModal" class="overlay overlay-center" onclick="closeOverlay('previewModal')">
+    <div class="dialog" id="previewContent" style="width:720px;" onclick="event.stopPropagation()"></div>
+  </div>
+
+  <!-- TikTok-Style Vertical Swipe Paper Feed (Default Home View) -->
+  <div id="feedOverlay" class="feed-overlay open">
+    <div class="feed-topbar">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div class="sb-brand" onclick="closeFeed()" title="返回论文库">
+          <span class="seal-mark">卷</span>
+          <span>Paper Wiki</span>
+        </div>
+        <button class="cmd-trigger" onclick="openCmdPalette()" title="打开全局命令面板">
+          <span>搜索 / 快捷指令</span>
+          <span class="kbd">Ctrl K</span>
+        </button>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button class="btn" id="queueBtn" onclick="openQueueModal()">想看书架</button>
+        <button class="btn" onclick="openWikiIntelModal()">知识库</button>
+        <button class="btn btn-primary" onclick="closeFeed()">论文库</button>
+        <span style="width:1px;height:16px;background:var(--border-strong);margin:0 4px;"></span>
+        <button class="icon-btn" aria-label="添加 / 上传 PDF" data-tip="添加 / 上传 PDF" onclick="openAddModal()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <button class="icon-btn" aria-label="已读精读库" data-tip="已读精读库" onclick="openHistoryModal()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        </button>
+        <button id="feedRefreshBtn" class="icon-btn" aria-label="刷新论文池" data-tip="刷新论文池" onclick="refreshFeedPool()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        </button>
+        <button class="icon-btn" aria-label="切换浅色 / 暗夜" data-tip="切换浅色 / 暗夜" onclick="toggleTheme()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="feed-filterbar" id="feedFilterBar">
+      <button class="filter-pill active" data-f="all" onclick="setFeedFilter('all')">全部前沿</button>
+      <button class="filter-pill" data-f="top" onclick="setFeedFilter('top')">CCF-A &amp; 顶会</button>
+      <button class="filter-pill" data-f="llm" onclick="setFeedFilter('llm')">大厂 &amp; LLM 核心</button>
+      <button class="filter-pill" data-f="agent" onclick="setFeedFilter('agent')">Agent 架构</button>
+      <button class="filter-pill" data-f="security" onclick="setFeedFilter('security')">LLM &amp; Agent 安全</button>
+      <button class="filter-pill" data-f="code" onclick="setFeedFilter('code')">已开源代码</button>
+    </div>
+    <div id="feedScroller" class="feed-scroller">
+      <div class="feed-slide">
+        <div class="empty-hero">
+          <h2>海量前沿论文，像刷短视频一样筛选</h2>
+          <p>一次拉取 30+ 篇大厂 / LLM / Agent / 安全与顶会论文。每张卡片只看核心图 + 问题 / 方法 / 结论，喜欢的右滑直接进入双栏深度精读并沉淀进 Obsidian Wiki。</p>
+          <button class="btn btn-primary" onclick="refreshFeedPool()">拉取今日论文流</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    }
+    if (window.mermaid) {
+      mermaid.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "loose" });
+    }
+
+    let currentPaper = null;
+    let pdfDoc = null;
+    let currentPage = 1;
+    let currentScale = 1.25;
+    let qaHistory = [];
+    let currentRadarPapers = [];
+    let cachedPapersList = [];
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function fmtHighlight(str) {
+      let html = escapeHtml(str);
+      // 1. Markdown bold **...**
+      html = html.replace(/\*\*([^*]{2,40})\*\*/g, '<span class="hl-lead">$1</span>');
+      // 2. Bracketed tags 【...】
+      html = html.replace(/(【[^】]{2,20}】)/g, '<span class="hl-lead">$1</span>');
+      // 3. Leading key phrase before Chinese colon (e.g. "P3 参数篡改：...")
+      html = html.replace(/^([^：:，。；]{2,22})([：:])/, '<span class="hl-lead">$1</span>$2');
+      // 4. Quoted key concepts 「...」
+      html = html.replace(/(「[^」]{2,28}」)/g, '<span class="hl-term">$1</span>');
+      // 5. Key percentages / multipliers
+      html = html.replace(/([<>≤≥]?\d+(?:\.\d+)?%|\b\d+(?:\.\d+)?x\b)/g, '<span class="hl-num">$1</span>');
+      // 6. Multi-word capitalized technical terms (e.g. Tool Poisoning, Inverse Scaling, Prompt Injection)
+      html = html.replace(/\b([A-Z][a-zA-Z0-9-]+(?:\s+[A-Z][a-zA-Z0-9-]+){1,3})\b/g, '<span class="hl-en">$1</span>');
+      return html;
+    }
+
+    function showBanner(type, text) {
+      const el = document.getElementById("statusBanner");
+      el.className = "banner " + type;
+      el.textContent = text;
+    }
+    function hideBanner() { document.getElementById("statusBanner").className = "banner"; }
+
+    function openOverlay(id) { document.getElementById(id).classList.add("open"); }
+    function closeOverlay(id) { document.getElementById(id).classList.remove("open"); }
+    function openAddModal() { openOverlay("addModal"); setTimeout(() => document.getElementById("arxivInput").focus(), 50); }
+
+    function openHistoryModal() {
+      const list = document.getElementById("historyList");
+      if (!cachedPapersList.length) {
+        list.innerHTML = `<p class="prose" style="color:var(--muted);">暂无精读缓存，先从今日雷达选一篇开始吧。</p>`;
+      } else {
+        list.innerHTML = cachedPapersList.map(p => `
+          <div class="history-item" onclick="loadFromHistory('${escapeHtml(p.paper_id)}')">
+            <div style="min-width:0;padding-right:10px;">
+              <div style="font-size:13.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(p.title || p.paper_id)}</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:2px;">${escapeHtml(p.paper_id)} · ${escapeHtml(p.recommended_topic || "未分类")}</div>
+            </div>
+            <span class="doc-badge">${p.ingested ? "已入库" : "缓存"}</span>
+          </div>
+        `).join("");
+      }
+      openOverlay("historyModal");
+    }
+
+    function toggleTheme() {
+      const next = document.body.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      document.body.setAttribute("data-theme", next);
+      localStorage.setItem("pw_theme", next);
+    }
+    document.body.setAttribute("data-theme", localStorage.getItem("pw_theme") || "light");
+
+    function setMobileView(view) {
+      document.body.classList.remove("m-reader", "m-pdf");
+      document.body.classList.add(view === "pdf" ? "m-pdf" : "m-reader");
+      document.getElementById("mTabReader")?.classList.toggle("active", view !== "pdf");
+      document.getElementById("mTabPdf")?.classList.toggle("active", view === "pdf");
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll(".seg-tab").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.tab === tabName);
+      });
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+      document.getElementById("tab-" + tabName)?.classList.add("active");
+      document.getElementById("readerBody").scrollTop = 0;
+    }
+
+    let currentStudioTab = "cached";
+
+    function selectLibraryView(tab) {
+      currentStudioTab = tab;
+      if (currentPaper) currentPaper = null;
+      closeAudioBar();
+      closeFeed();
+      document.getElementById("appSidebar")?.classList.remove("collapsed");
+      document.getElementById("studioHome").style.display = "block";
+      document.getElementById("radarView").style.display = "none";
+      document.getElementById("readerSplit").style.display = "none";
+      document.getElementById("backToHomeBtn").style.display = "none";
+      document.getElementById("homeTopActions").style.display = "flex";
+      document.getElementById("radarTopActions").style.display = "none";
+      document.getElementById("paperTopActions").style.display = "none";
+      document.getElementById("topDocBadge").style.display = "none";
+      document.querySelectorAll(".sb-item").forEach(b => b.classList.remove("active"));
+      document.querySelector(`.sb-item[data-stab="${tab}"]`)?.classList.add("active");
+      const titles = {
+        cached: "全部已精读",
+        saved: "想看书架",
+        ingested: "已入库 Obsidian",
+      };
+      document.getElementById("topDocTitle").textContent = titles[tab] || "论文库";
+      renderStudioGrid();
+    }
+
+    function returnToStudioHome() {
+      selectLibraryView(currentStudioTab || "cached");
+    }
+
+    function renderStudioGrid() {
+      const container = document.getElementById("studioPaperGrid");
+      const head = document.getElementById("libListHead");
+      if (!container) return;
+      const q = (document.getElementById("studioFilterInput")?.value || "").trim().toLowerCase();
+
+      const ingestedList = cachedPapersList.filter(p => p.ingested);
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+      setTxt("tabCountCached", cachedPapersList.length);
+      setTxt("tabCountSaved", savedPapersCache.length);
+      setTxt("tabCountIngested", ingestedList.length);
+
+      if (currentStudioTab === "saved") {
+        if (head) head.innerHTML = `<span>论文</span><span>领域 / 级别</span><span>编号</span><span style="text-align:right;">操作</span>`;
+        const rows = savedPapersCache
+          .map((p, idx) => ({ p, idx }))
+          .filter(({ p }) => !q || `${p.title || ""} ${p.title_zh || ""} ${p.domain_tag || ""} ${p.paper_id || ""}`.toLowerCase().includes(q));
+        if (!rows.length) {
+          container.innerHTML = `<div class="lib-empty">书架暂无内容。在发现流向右滑动可收藏论文，不消耗模型额度。</div>`;
+          return;
+        }
+        container.innerHTML = rows.map(({ p, idx }) => {
+          const isReady = p.read_status === "ready" || p.read_status === "ingested";
+          const isBusy = p.read_status === "analyzing";
+          return `
+            <div class="lib-row" style="cursor:default;">
+              <div class="lib-row-main">
+                <div class="lib-row-title">${escapeHtml(p.title_zh || p.title || p.paper_id)}</div>
+                <div class="lib-row-sub">${escapeHtml(p.highlight || p.title || "")}</div>
+              </div>
+              <div><span class="lib-tag">${escapeHtml(p.ccf_rank || p.domain_tag || "待分类")}</span></div>
+              <div class="lib-id">${escapeHtml(p.paper_id || "—")}</div>
+              <div class="lib-saved-actions">
+                ${isReady
+                  ? `<button class="btn btn-emerald" style="height:26px;font-size:11.5px;padding:0 9px;" onclick="openJobPaper('${escapeHtml(p.paper_id)}')">打开</button>`
+                  : `<button class="btn btn-primary" style="height:26px;font-size:11.5px;padding:0 9px;" ${isBusy ? "disabled" : ""} onclick="startAnalyzeSaved(${idx})">${isBusy ? "解析中" : "精读"}</button>`
+                }
+                <button class="btn" style="height:26px;font-size:11.5px;padding:0 8px;" onclick="removeSavedPaper('${escapeHtml(p.paper_id)}')">移除</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+        return;
+      }
+
+      if (head) head.innerHTML = `<span>论文</span><span>专题</span><span>编号</span><span style="text-align:right;">状态</span>`;
+      const source = currentStudioTab === "ingested" ? ingestedList : cachedPapersList;
+      const filtered = source.filter(p => !q || `${p.title || ""} ${p.one_liner || ""} ${p.recommended_topic || ""} ${p.paper_id || ""}`.toLowerCase().includes(q));
+
+      if (!filtered.length) {
+        container.innerHTML = `<div class="lib-empty">${currentStudioTab === "ingested" ? "暂无已入库 Obsidian 的论文，在精读页点击右上角「收录进 Obsidian」即可同步。" : "暂无匹配的论文记录。"}</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(p => {
+        const dt = (p.updated_at || "").slice(5, 10);
+        const isSel = compareSelectedIds.has(p.paper_id);
+        return `
+          <div class="lib-row ${isSel ? "is-selected" : ""}" onclick="handleLibraryRowClick('${escapeHtml(p.paper_id)}')">
+            <div class="lib-row-main" style="display:flex;align-items:center;gap:6px;">
+              <label class="lib-chk-hit" title="勾选参与多篇横向对比" onclick="event.stopPropagation()">
+                <input type="checkbox" ${isSel ? "checked" : ""} onchange="toggleComparePaper('${escapeHtml(p.paper_id)}')" />
+              </label>
+              <div style="min-width:0;flex:1;">
+                <div class="lib-row-title">${escapeHtml(p.title || p.paper_id)}</div>
+                <div class="lib-row-sub">${escapeHtml(p.one_liner || "点击进入双栏原版 PDF 对照精读")}</div>
+              </div>
+            </div>
+            <div><span class="lib-tag">${escapeHtml(p.recommended_topic || "前沿论文")}</span></div>
+            <div class="lib-id">${escapeHtml(p.paper_id)}</div>
+            <div class="lib-state ${p.ingested ? "ingested" : ""}">
+              <span class="lib-state-dot"></span>
+              <span>${p.ingested ? "已入库" : (dt || "已精读")}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    const compareSelectedIds = new Set();
+
+    function handleLibraryRowClick(paperId) {
+      // Once at least 1 paper is checked, clicking anywhere on a row toggles selection (zero misclicks!)
+      if (compareSelectedIds.size > 0) {
+        toggleComparePaper(paperId);
+        return;
+      }
+      loadFromHistory(paperId);
+    }
+
+    function updateCompareBar() {
+      const bar = document.getElementById("compareBar");
+      const lbl = document.getElementById("compareCountLabel");
+      if (!bar || !lbl) return;
+      if (compareSelectedIds.size >= 1) {
+        lbl.textContent = compareSelectedIds.size >= 2
+          ? `已选 ${compareSelectedIds.size} 篇论文`
+          : `已选 1 篇（再点任意行即可多选对比）`;
+        bar.style.display = "flex";
+      } else {
+        bar.style.display = "none";
+      }
+    }
+
+    function toggleComparePaper(paperId) {
+      if (compareSelectedIds.has(paperId)) compareSelectedIds.delete(paperId);
+      else if (compareSelectedIds.size < 4) compareSelectedIds.add(paperId);
+      else showFeedToast("<span>单次横向对比最多选择 4 篇论文</span>");
+      updateCompareBar();
+      renderStudioGrid();
+    }
+
+    function clearCompareSelection() {
+      compareSelectedIds.clear();
+      updateCompareBar();
+      renderStudioGrid();
+    }
+
+    async function runMultiPaperCompare() {
+      const ids = Array.from(compareSelectedIds);
+      if (ids.length < 2) return;
+      document.getElementById("previewContent").innerHTML = `
+        <h3>多篇论文横向对比矩阵</h3>
+        <p class="sub">正在综合对比选中的 ${ids.length} 篇论文（核心假设 / 方法差异 / 指标 / 局限）...</p>
+      `;
+      openOverlay("previewModal");
+      try {
+        const res = await fetch("/api/papers/compare", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paper_ids: ids }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "对比失败");
+        window.__lastCompareMd = data.markdown || "";
+        window.__lastCompareIds = data.paper_ids || ids;
+        window.__lastCompareTitle = (data.topics && data.topics[0]) ? `${data.topics[0]}对比` : `多篇论文横向对比`;
+        document.getElementById("previewContent").innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+            <h3 style="margin:0;">多篇论文横向对比（${ids.length} 篇）</h3>
+            <div style="display:flex;gap:8px;">
+              <button class="btn" style="height:28px;font-size:12px;" onclick="navigator.clipboard.writeText(window.__lastCompareMd||'').then(()=>showFeedToast('<span>已复制对比报告 Markdown</span>'))">复制 Markdown</button>
+              <button class="btn btn-emerald" style="height:28px;font-size:12px;" onclick="saveCompareToObsidian()">存入 Obsidian Wiki</button>
+            </div>
+          </div>
+          <div class="prose" style="white-space:pre-wrap;font-size:13.5px;line-height:1.75;">${escapeHtml(data.markdown || "")}</div>
+        `;
+      } catch (e) {
+        document.getElementById("previewContent").innerHTML = `<h3>对比失败</h3><p class="prose">${escapeHtml(e.message)}</p>`;
+      }
+    }
+
+    async function saveCompareToObsidian() {
+      if (!window.__lastCompareMd) return;
+      try {
+        const res = await fetch("/api/papers/compare/save", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: window.__lastCompareTitle || "多篇论文横向对比",
+            paper_ids: window.__lastCompareIds || [],
+            markdown: window.__lastCompareMd,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "写入失败");
+        showFeedToast(`<span>已写入 Obsidian Wiki：${escapeHtml(data.path)}（已自动 Git 快照）</span>`);
+      } catch (e) {
+        showFeedToast(`<span>写入失败：${escapeHtml(e.message)}</span>`);
+      }
+    }
+
+    async function analyzeFromStudio(event) {
+      event.preventDefault();
+      const inp = document.getElementById("studioArxivInput");
+      const val = (inp?.value || "").trim();
+      if (!val) return;
+      document.getElementById("arxivInput").value = val;
+      inp.value = "";
+      await analyzeArxiv();
+    }
+
+    async function uploadLocalPdfFile(file) {
+      if (!file) return;
+      closeOverlay("addModal");
+      closeFeed();
+      showBanner("info", `正在上传并深度精读 ${file.name}（约 30~60 秒）...`);
+      const form = new FormData();
+      form.append("file", file);
+      try {
+        const res = await fetch("/api/analyze/upload", { method: "POST", body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "上传失败");
+        hideBanner();
+        renderPaper(data);
+        refreshStatus();
+      } catch (e) {
+        showBanner("error", "上传解析失败：" + e.message);
+      }
+    }
+
+    (function initStudioDropzone() {
+      const box = document.getElementById("studioOmniBox");
+      if (!box) return;
+      ["dragenter", "dragover"].forEach(ev => box.addEventListener(ev, e => {
+        e.preventDefault();
+        box.classList.add("drag-over");
+      }));
+      ["dragleave", "drop"].forEach(ev => box.addEventListener(ev, e => {
+        e.preventDefault();
+        box.classList.remove("drag-over");
+      }));
+      box.addEventListener("drop", e => {
+        const file = e.dataTransfer?.files?.[0];
+        if (file && file.name.toLowerCase().endsWith(".pdf")) {
+          uploadLocalPdfFile(file);
+        }
+      });
+    })();
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const data = await res.json();
+        cachedPapersList = data.cached_papers || [];
+        const info = document.getElementById("vaultStatusInfo");
+        if (info) {
+          info.textContent = `${data.model} · ${data.notes_count} 笔记`;
+        }
+        renderStudioGrid();
+      } catch (e) { console.error(e); }
+    }
+
+    async function loadPdf(pdfUrl) {
+      document.getElementById("pdfEmpty").style.display = "none";
+      const wrap = document.getElementById("pdfCanvasWrap");
+      const iframe = document.getElementById("pdfFallbackFrame");
+      const floatBar = document.getElementById("pdfFloatBar");
+
+      if (!window.pdfjsLib) {
+        wrap.style.display = "none";
+        floatBar.classList.remove("visible");
+        iframe.style.display = "block";
+        iframe.src = pdfUrl + "#page=1";
+        return;
+      }
+      try {
+        iframe.style.display = "none";
+        wrap.style.display = "block";
+        floatBar.classList.add("visible");
+        pdfDoc = await pdfjsLib.getDocument(pdfUrl).promise;
+        const firstPage = await pdfDoc.getPage(1);
+        const baseVp = firstPage.getViewport({ scale: 1.0 });
+        const stageW = Math.max(300, document.getElementById("pdfStage").clientWidth - 44);
+        currentScale = Math.min(1.6, Math.max(0.55, stageW / baseVp.width));
+        currentPage = 1;
+        await renderPdfPage(1);
+      } catch {
+        wrap.style.display = "none";
+        floatBar.classList.remove("visible");
+        iframe.style.display = "block";
+        iframe.src = pdfUrl + "#page=1";
+      }
+    }
+
+    async function renderPdfPage(num) {
+      if (!pdfDoc) return;
+      currentPage = Math.max(1, Math.min(num, pdfDoc.numPages));
+      const page = await pdfDoc.getPage(currentPage);
+      const viewport = page.getViewport({ scale: currentScale });
+      const canvas = document.getElementById("pdfCanvas");
+      canvas.height = viewport.height;
+      canvas.width = viewport.width;
+      await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+
+      // Render selectable transparent TextLayer over the PDF canvas
+      const textLayer = document.getElementById("pdfTextLayer");
+      if (textLayer) {
+        textLayer.innerHTML = "";
+        textLayer.style.width = `${viewport.width}px`;
+        textLayer.style.height = `${viewport.height}px`;
+        try {
+          const textContent = await page.getTextContent();
+          const frag = document.createDocumentFragment();
+          for (const item of textContent.items) {
+            if (!item.str) continue;
+            const tx = pdfjsLib.Util.transform(viewport.transform, item.transform);
+            const fontH = Math.hypot(tx[2], tx[3]) || (item.height * currentScale) || 10;
+            const span = document.createElement("span");
+            span.textContent = item.str;
+            span.style.left = `${tx[4]}px`;
+            span.style.top = `${tx[5] - fontH}px`;
+            span.style.fontSize = `${fontH}px`;
+            span.style.fontFamily = "sans-serif";
+            frag.appendChild(span);
+          }
+          textLayer.appendChild(frag);
+        } catch {}
+      }
+
+      document.getElementById("pageInfo").textContent = `${currentPage} / ${pdfDoc.numPages}`;
+      document.getElementById("pdfStage").scrollTop = 0;
+    }
+
+    let lastPdfSelectionText = "";
+
+    document.addEventListener("selectionchange", () => {
+      const actions = document.getElementById("pdfSelActions");
+      if (!actions) return;
+      const sel = window.getSelection();
+      const text = (sel ? sel.toString() : "").trim();
+      const layer = document.getElementById("pdfTextLayer");
+      if (!text || text.length < 2 || !layer || !sel.anchorNode || !layer.contains(sel.anchorNode)) {
+        actions.style.display = "none";
+        return;
+      }
+      lastPdfSelectionText = text;
+      actions.style.display = "inline-flex";
+    });
+
+    async function handlePdfSelectionAction(mode) {
+      const actions = document.getElementById("pdfSelActions");
+      if (actions) actions.style.display = "none";
+      const text = lastPdfSelectionText.trim();
+      if (!text || !currentPaper) return;
+
+      if (mode === "excerpt") {
+        const area = document.getElementById("personalNoteArea");
+        if (area) {
+          const quote = `> [p.${currentPage}] ${text}\n\n`;
+          area.value = (area.value ? area.value.trimEnd() + "\n\n" : "") + quote;
+          await saveCurrentNote();
+          switchTab("notes");
+          showFeedToast("<span>已摘录至「我的批注」并保存</span>");
+        }
+        return;
+      }
+
+      // Seamlessly send explanation/translation into the right-hand AI Q&A pane (zero blocking popup!)
+      const label = mode === "translate" ? "精准翻译" : "通俗解释";
+      switchTab("qa");
+      const list = document.getElementById("qaList");
+      const qDiv = document.createElement("div");
+      qDiv.className = "qa-bubble qa-q";
+      qDiv.textContent = `[p.${currentPage} · ${label}] ${text.slice(0, 180)}${text.length > 180 ? "..." : ""}`;
+      const aDiv = document.createElement("div");
+      aDiv.className = "qa-bubble qa-a";
+      aDiv.textContent = `正在结合论文上下文生成${label}...`;
+      list.appendChild(qDiv);
+      list.appendChild(aDiv);
+      list.scrollTop = list.scrollHeight;
+      try {
+        const res = await fetch("/api/selection/explain", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            paper_id: currentPaper.paper_id,
+            selected_text: text,
+            mode,
+            current_page: currentPage,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "解释失败");
+        aDiv.innerHTML = fmtHighlight(data.answer || "");
+        qaHistory.push({ q: `[p.${currentPage} · ${label}] ${text.slice(0, 120)}`, a: data.answer || "" });
+      } catch (e) {
+        aDiv.textContent = "出错：" + e.message;
+      } finally {
+        list.scrollTop = list.scrollHeight;
+      }
+    }
+
+    async function togglePdfOutline() {
+      const pop = document.getElementById("pdfOutlinePop");
+      if (!pop || !pdfDoc) return;
+      if (pop.classList.contains("show")) {
+        pop.classList.remove("show");
+        return;
+      }
+      pop.innerHTML = `<div style="padding:10px;font-size:12px;color:var(--muted);">读取目录中...</div>`;
+      pop.classList.add("show");
+      try {
+        const outline = await pdfDoc.getOutline();
+        if (!outline || !outline.length) {
+          pop.innerHTML = `<div style="padding:10px;font-size:12px;color:var(--muted);">这篇 PDF 未内嵌章节目录书签。</div>`;
+          return;
+        }
+        pop.innerHTML = "";
+        for (const item of outline.slice(0, 30)) {
+          const div = document.createElement("div");
+          div.className = "pdf-outline-item";
+          div.textContent = item.title || "未命名章节";
+          div.onclick = async () => {
+            pop.classList.remove("show");
+            try {
+              let dest = item.dest;
+              if (typeof dest === "string") dest = await pdfDoc.getDestination(dest);
+              if (Array.isArray(dest) && dest[0]) {
+                const idx = await pdfDoc.getPageIndex(dest[0]);
+                jumpToPage(idx + 1, item.title || "");
+              }
+            } catch {}
+          };
+          pop.appendChild(div);
+        }
+      } catch {
+        pop.innerHTML = `<div style="padding:10px;font-size:12px;color:var(--muted);">无法读取目录。</div>`;
+      }
+    }
+
+    (function initSplitResizer() {
+      const resizer = document.getElementById("splitResizer");
+      const pdfPane = document.getElementById("pdfPane");
+      const split = document.getElementById("readerSplit");
+      if (!resizer || !pdfPane || !split) return;
+      let dragging = false;
+      resizer.addEventListener("mousedown", (e) => {
+        dragging = true;
+        resizer.classList.add("dragging");
+        document.body.style.cursor = "col-resize";
+        e.preventDefault();
+      });
+      window.addEventListener("mousemove", (e) => {
+        if (!dragging) return;
+        const rect = split.getBoundingClientRect();
+        const pct = Math.max(28, Math.min(72, ((e.clientX - rect.left) / rect.width) * 100));
+        pdfPane.style.width = `${pct}%`;
+      });
+      window.addEventListener("mouseup", () => {
+        if (!dragging) return;
+        dragging = false;
+        resizer.classList.remove("dragging");
+        document.body.style.cursor = "";
+      });
+    })();
+
+    function changePage(delta) { if (pdfDoc) renderPdfPage(currentPage + delta); }
+    function changeScale(delta) {
+      if (!pdfDoc) return;
+      currentScale = Math.max(0.6, Math.min(2.2, currentScale + delta));
+      renderPdfPage(currentPage);
+    }
+
+    function jumpToPage(pageNum, label = "") {
+      const num = parseInt(pageNum, 10);
+      if (isNaN(num)) return;
+      if (window.innerWidth <= 900) setMobileView("pdf");
+      if (pdfDoc) renderPdfPage(num);
+      else if (currentPaper) document.getElementById("pdfFallbackFrame").src = `${currentPaper.pdf_url}#page=${num}`;
+      const toast = document.getElementById("jumpToast");
+      toast.textContent = `第 ${num} 页${label ? " · " + label : ""}`;
+      toast.classList.add("show");
+      setTimeout(() => toast.classList.remove("show"), 2200);
+    }
+
+    function renderPaper(paper) {
+      currentPaper = paper;
+      qaHistory = [];
+      document.getElementById("appSidebar")?.classList.add("collapsed");
+      document.getElementById("studioHome").style.display = "none";
+      document.getElementById("radarView").style.display = "none";
+      document.getElementById("readerSplit").style.display = "flex";
+      document.getElementById("backToHomeBtn").style.display = "inline-flex";
+      document.getElementById("homeTopActions").style.display = "none";
+      document.getElementById("radarTopActions").style.display = "none";
+      document.getElementById("paperTopActions").style.display = "flex";
+      document.getElementById("segBar").style.display = "flex";
+      document.getElementById("topDocBadge").style.display = "inline-block";
+      closeAudioBar();
+
+      const a = paper.analysis || {};
+      const assets = paper.asset_rel_paths || {};
+
+      document.getElementById("topDocTitle").textContent = a.title_zh || paper.title;
+      document.getElementById("topDocBadge").textContent = a.recommended_topic || paper.paper_id;
+
+      const ingestBtn = document.getElementById("ingestBtn");
+      ingestBtn.disabled = false;
+      ingestBtn.textContent = paper.ingested ? "已收录 · 再次同步" : "收录进 Obsidian";
+
+      loadPdf(paper.pdf_url);
+
+      // 1. Overview & Walkthrough Tab
+      const wt = a.concrete_walkthrough || {};
+      const wtHtml = wt.scenario ? `
+        <div class="section-block">
+          <div class="section-h">
+            <span>端到端具象案例走查</span>
+            ${wt.page ? `<button class="page-link" onclick="jumpToPage(${wt.page}, '案例原图')">p.${wt.page}</button>` : ""}
+          </div>
+          <p class="prose" style="font-weight:600;color:var(--text);">${fmtHighlight(wt.scenario)}</p>
+          <div class="timeline">
+            ${(wt.steps || []).map(s => `
+              <div class="tl-item">
+                <div class="tl-actor">${escapeHtml(s.actor || "步骤")}</div>
+                <div class="tl-action">${fmtHighlight(s.action || "")}</div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      ` : "";
+
+      const mermaidHtml = a.mermaid_diagram ? `
+        <div class="section-block">
+          <div class="section-h"><span>核心机制流程图</span></div>
+          <div class="mermaid-wrap" id="mermaidContainer">
+            <pre style="text-align:left;font-size:12px;margin:0;color:var(--muted);">${escapeHtml(a.mermaid_diagram)}</pre>
+          </div>
+        </div>
+      ` : "";
+
+      document.getElementById("tab-overview").innerHTML = `
+        <div class="eyebrow">${escapeHtml(a.paper_type || "前沿论文")} · ${escapeHtml(paper.paper_id)} · ${paper.num_pages} 页</div>
+        <h1 class="hero-title">${escapeHtml(a.title_zh || paper.title)}</h1>
+        <p class="hero-sub">${escapeHtml(paper.title)}</p>
+        <div class="callout">${fmtHighlight(a.one_liner || "")}</div>
+        <div class="chips" style="margin-bottom:18px;">
+          ${(a.tags || []).map(t => `<span class="chip">#${escapeHtml(t)}</span>`).join("")}
+        </div>
+        ${wtHtml}
+        ${mermaidHtml}
+        <div class="section-block">
+          <div class="section-h"><span>研究背景与痛点</span></div>
+          <p class="prose">${fmtHighlight(a.background || "")}</p>
+          <ul class="clean-ul">${(a.pain_points || []).map(p => `<li>${fmtHighlight(p)}</li>`).join("")}</ul>
+        </div>
+        <div class="section-block">
+          <div class="section-h"><span>核心问题</span></div>
+          <p class="prose">${fmtHighlight(a.core_problem || "")}</p>
+        </div>
+        <div class="section-block" id="relatedPapersBlock" style="display:none;">
+          <div class="section-h"><span>关联论文推荐（来自你的已读库）</span></div>
+          <div id="relatedPapersList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+      `;
+
+      loadCurrentNote(paper.paper_id);
+      loadRelatedPapers(paper.paper_id);
+
+      // 2. Method Tab
+      const stepsHtml = (a.method_steps || []).map((step, i) => {
+        const p = step.page;
+        const fig = step.figure_or_section || "";
+        const imgRel = p && assets[String(p)] ? `/vault-files/${assets[String(p)]}` : "";
+        const pts = (step.key_points && step.key_points.length)
+          ? `<ul class="clean-ul">${step.key_points.map(kp => `<li>${fmtHighlight(kp)}</li>`).join("")}</ul>`
+          : `<p class="prose">${fmtHighlight(step.detail || "")}</p>`;
+        return `
+          <div class="step-item">
+            <div class="step-head">
+              <div class="step-title"><span class="step-num">${i + 1}</span><span>${escapeHtml(step.title)}</span></div>
+              ${p ? `<button class="page-link" onclick="jumpToPage(${p}, '${escapeHtml(fig)}')">p.${p} ${escapeHtml(fig)}</button>` : ""}
+            </div>
+            ${step.intuition ? `<div class="intuition-line"><strong>直觉：</strong>${fmtHighlight(step.intuition)}</div>` : ""}
+            ${pts}
+            ${step.why_it_works ? `<div class="why-note"><strong>设计动机：</strong>${fmtHighlight(step.why_it_works)}</div>` : ""}
+            <div class="step-actions">
+              <button class="btn" id="ddBtn-${i}" onclick="deepDiveStep(${i})">再讲透一点</button>
+            </div>
+            <div class="deep-box" id="ddPanel-${i}"></div>
+            ${imgRel ? `<img class="fig-preview" src="${imgRel}" title="点击放大查看原文页" onclick="openImageModal('${imgRel}', '第 ${p} 页原文图解')" />` : ""}
+          </div>
+        `;
+      }).join("");
+
+      document.getElementById("tab-method").innerHTML = `
+        <div class="section-block">
+          <div class="section-h"><span>整体方法框架</span></div>
+          <p class="prose">${escapeHtml(a.method_overview || "")}</p>
+        </div>
+        ${stepsHtml}
+      `;
+
+      // 3. Eval & Critique Tab
+      const resHtml = (a.key_results || []).map(r => {
+        const txt = typeof r === "string" ? r : r.finding;
+        const p = typeof r === "object" ? r.page : null;
+        return `<li>${fmtHighlight(txt)} ${p ? `<button class="page-link" style="margin-left:4px;padding:1px 6px;" onclick="jumpToPage(${p}, '实验数据')">p.${p}</button>` : ""}</li>`;
+      }).join("");
+
+      const prereqHtml = (a.prerequisites || []).map(c =>
+        `<span class="chip chip-click" title="点击生成 Obsidian 前置概念卡" onclick="generateConcept('${escapeHtml(c)}')">+ ${escapeHtml(c)}</span>`
+      ).join("");
+
+      document.getElementById("tab-eval").innerHTML = `
+        <div class="section-block">
+          <div class="section-h"><span>实验设置与核心发现</span></div>
+          <p class="prose">${fmtHighlight(a.experiment_setup || "")}</p>
+          <ul class="clean-ul">${resHtml}</ul>
+          <p class="prose" style="margin-top:12px;"><strong>核心结论：</strong>${fmtHighlight(a.conclusion || "")}</p>
+        </div>
+        <div class="section-block">
+          <div class="warn-box">
+            <div class="section-h"><span>局限性与红旗</span></div>
+            <ul class="clean-ul">${(a.limitations_and_red_flags || []).map(l => `<li>${fmtHighlight(l)}</li>`).join("")}</ul>
+          </div>
+        </div>
+        <div class="section-block">
+          <div class="section-h"><span>工程落地评估</span></div>
+          <p class="prose">${fmtHighlight(a.engineering_takeaway || "")}</p>
+        </div>
+        <div class="section-block">
+          <div class="section-h"><span>前置概念（点击 10 秒补全 Obsidian 概念卡）</span></div>
+          <div class="chips">${prereqHtml || '<span class="chip">无</span>'}</div>
+        </div>
+      `;
+
+      // Reset Q&A tab
+      document.getElementById("qaList").innerHTML =
+        `<p class="prose" style="color:var(--muted);">对当前正在看的这一页、某个公式或机制有疑问？直接在这里提问，系统会自动附带当前 PDF 页码原文。</p>`;
+
+      switchTab("overview");
+
+      if (a.mermaid_diagram && window.mermaid) {
+        const mBox = document.getElementById("mermaidContainer");
+        if (mBox) {
+          // Automatically switch wide LR diagrams to vertical TD so nodes & text are large and readable
+          const verticalDiagram = a.mermaid_diagram
+            .replace(/^\s*(flowchart|graph)\s+LR\b/i, "$1 TD");
+          mermaid.render("m-" + Date.now(), verticalDiagram)
+            .then(({ svg }) => {
+              mBox.innerHTML = svg;
+              mBox.title = "点击全屏放大查看流程图";
+              mBox.onclick = () => {
+                document.getElementById("previewContent").innerHTML =
+                  `<h3 style="margin-bottom:14px;">核心机制流程图</h3><div style="overflow:auto;text-align:center;">${svg}</div>`;
+                openOverlay("previewModal");
+              };
+            })
+            .catch(() => {});
+        }
+      }
+    }
+
+    async function deepDiveStep(idx) {
+      if (!currentPaper) return;
+      const step = (currentPaper.analysis && currentPaper.analysis.method_steps || [])[idx];
+      if (!step) return;
+      const panel = document.getElementById(`ddPanel-${idx}`);
+      const btn = document.getElementById(`ddBtn-${idx}`);
+      if (panel.dataset.loaded === "1") {
+        panel.style.display = panel.style.display === "none" ? "block" : "none";
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "拆解中...";
+      panel.style.display = "block";
+      panel.textContent = "正在结合原文生成通俗类比与底层细节...";
+      try {
+        const res = await fetch("/api/deep-dive", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            paper_id: currentPaper.paper_id,
+            step_title: step.title || "",
+            step_page: step.page || null,
+            step_summary: step.intuition || (step.key_points || []).join("；") || step.detail || "",
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "拆解失败");
+        panel.textContent = data.markdown;
+        panel.dataset.loaded = "1";
+        btn.textContent = "收起 / 展开拆解";
+      } catch (e) {
+        panel.textContent = "出错：" + e.message;
+        btn.textContent = "重试";
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function analyzeArxiv() {
+      const input = document.getElementById("arxivInput").value.trim();
+      if (!input) return;
+      closeOverlay("addModal");
+      closeFeed();
+      showBanner("info", "正在下载 PDF、渲染核心图页并深度精读（约 30~60 秒）...");
+      try {
+        const res = await fetch("/api/analyze/arxiv", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ arxiv_input: input }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "解析失败");
+        hideBanner();
+        renderPaper(data);
+        refreshStatus();
+      } catch (e) {
+        showBanner("error", "解析失败：" + e.message);
+      }
+    }
+
+    async function uploadLocalPdf(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      closeOverlay("addModal");
+      closeFeed();
+      showBanner("info", `正在上传并深度精读 ${file.name}（约 30~60 秒）...`);
+      const form = new FormData();
+      form.append("file", file);
+      try {
+        const res = await fetch("/api/analyze/upload", { method: "POST", body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "上传失败");
+        hideBanner();
+        renderPaper(data);
+        refreshStatus();
+      } catch (e) {
+        showBanner("error", "上传解析失败：" + e.message);
+      } finally {
+        event.target.value = "";
+      }
+    }
+
+    async function loadFromHistory(paperId) {
+      closeOverlay("historyModal");
+      closeFeed();
+      try {
+        const res = await fetch(`/api/papers/${encodeURIComponent(paperId)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "加载失败");
+        hideBanner();
+        renderPaper(data);
+      } catch (e) {
+        showBanner("error", e.message);
+      }
+    }
+
+    async function reanalyzeCurrentPaper() {
+      if (!currentPaper) return;
+      showBanner("info", "正在重新精读这篇论文...");
+      try {
+        const res = await fetch(`/api/reanalyze/${encodeURIComponent(currentPaper.paper_id)}`, { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "重跑失败");
+        hideBanner();
+        renderPaper(data);
+        refreshStatus();
+      } catch (e) {
+        showBanner("error", e.message);
+      }
+    }
+
+    async function ingestToObsidian() {
+      if (!currentPaper) return;
+      const btn = document.getElementById("ingestBtn");
+      btn.disabled = true;
+      showBanner("info", "正在写入 Obsidian 笔记、更新主题 Wiki 并打 Git 快照...");
+      try {
+        const res = await fetch("/api/ingest", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paper_id: currentPaper.paper_id, qa_highlights: qaHistory }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "入库失败");
+        currentPaper.ingested = true;
+        btn.textContent = "已收录 · 再次同步";
+        showBanner("success", `已收录！笔记：${data.note_path} ｜ 专题：${data.wiki_path}`);
+        refreshStatus();
+      } catch (e) {
+        showBanner("error", "入库失败：" + e.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function askQuestion(event) {
+      event.preventDefault();
+      if (!currentPaper) return;
+      const input = document.getElementById("qaInput");
+      const q = input.value.trim();
+      if (!q) return;
+      input.value = "";
+      const list = document.getElementById("qaList");
+      const qDiv = document.createElement("div");
+      qDiv.className = "qa-bubble qa-q";
+      qDiv.textContent = `(p.${currentPage}) ${q}`;
+      const aDiv = document.createElement("div");
+      aDiv.className = "qa-bubble qa-a";
+      aDiv.textContent = "思考中...";
+      list.appendChild(qDiv);
+      list.appendChild(aDiv);
+      list.scrollTop = list.scrollHeight;
+      try {
+        const res = await fetch("/api/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            paper_id: currentPaper.paper_id,
+            question: q,
+            current_page: currentPage,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "提问失败");
+        aDiv.textContent = data.answer;
+        qaHistory.push({ question: `(p.${currentPage}) ${q}`, answer: data.answer });
+      } catch (e) {
+        aDiv.textContent = "出错：" + e.message;
+      }
+      list.scrollTop = list.scrollHeight;
+    }
+
+    async function generateConcept(conceptName) {
+      document.getElementById("previewContent").innerHTML = `<h3>正在生成概念卡：${escapeHtml(conceptName)}...</h3>`;
+      openOverlay("previewModal");
+      try {
+        const res = await fetch("/api/concept", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ concept_name: conceptName, paper_title: currentPaper ? currentPaper.title : "" }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "生成失败");
+        document.getElementById("previewContent").innerHTML =
+          `<h3>${escapeHtml(conceptName)}</h3>` +
+          `<p class="sub" style="color:var(--emerald);">已保存至 Obsidian：${escapeHtml(data.concept_path)}</p>` +
+          `<div class="prose" style="white-space:pre-wrap;">${escapeHtml(data.markdown)}</div>`;
+      } catch (e) {
+        document.getElementById("previewContent").innerHTML = `<h3>生成失败</h3><p class="prose">${escapeHtml(e.message)}</p>`;
+      }
+    }
+
+    function openFeedThumbModal(idx, src) {
+      const card = document.getElementById(`feedCard-${idx}`);
+      if (card && card.dataset.justDragged === "1") return;
+      const p = currentFeedPapers[idx];
+      openImageModal(src, p ? (p.title_zh || p.title || "论文核心图") : "论文核心图");
+    }
+
+    function openImageModal(src, title) {
+      document.getElementById("previewContent").innerHTML =
+        `<h3 style="margin-bottom:12px;">${escapeHtml(title)}</h3><img src="${src}" style="width:100%;border-radius:8px;" />`;
+      openOverlay("previewModal");
+    }
+
+    async function openRadar() {
+      currentPaper = null;
+      closeAudioBar();
+      closeFeed();
+      document.getElementById("appSidebar")?.classList.remove("collapsed");
+      document.getElementById("studioHome").style.display = "none";
+      document.getElementById("readerSplit").style.display = "none";
+      document.getElementById("radarView").style.display = "block";
+      document.getElementById("backToHomeBtn").style.display = "none";
+      document.getElementById("homeTopActions").style.display = "none";
+      document.getElementById("paperTopActions").style.display = "none";
+      document.getElementById("radarTopActions").style.display = "flex";
+      document.getElementById("topDocTitle").textContent = "今日精选雷达";
+      const badge = document.getElementById("topDocBadge");
+      badge.style.display = "inline-block";
+      badge.textContent = "预印本 + 顶会 / 安全四大";
+      document.querySelectorAll(".sb-item").forEach(b => b.classList.remove("active"));
+      document.getElementById("navRadar")?.classList.add("active");
+      try {
+        const res = await fetch("/api/radar/latest");
+        const data = await res.json();
+        if (data && data.papers && data.papers.length) renderRadar(data);
+      } catch (e) { console.error(e); }
+    }
+
+    function renderRadar(data) {
+      currentRadarPapers = data.papers || [];
+      const modeLabel = data.mode === "venues" ? "权威顶会 / 安全四大" : "综合雷达";
+      const badge = document.getElementById("topDocBadge");
+      if (badge) {
+        badge.style.display = "inline-block";
+        badge.textContent = `${data.date || "今日"} · ${modeLabel} · 精选 ${currentRadarPapers.length} 篇`;
+      }
+      const trend = data.daily_trend ? `
+        <div class="radar-trend-card">
+          <div class="radar-trend-kicker">今日前沿趋势综述</div>
+          <p class="radar-trend-text">${fmtHighlight(data.daily_trend)}</p>
+        </div>
+      ` : "";
+      const items = currentRadarPapers.map((p, idx) => {
+        const link = p.pdf_url || (p.arxiv_id ? `https://arxiv.org/abs/${encodeURIComponent(p.arxiv_id)}` : "#");
+        const isTop = Boolean(p.ccf_rank && (p.ccf_rank === "CCF-A" || p.ccf_rank.includes("ICLR")));
+        const subMeta = [
+          !isTop && p.ccf_rank ? p.ccf_rank : "",
+          p.venue || p.source || "",
+          p.citations ? `${p.citations} 引用` : (p.upvotes ? `HF ${p.upvotes}` : ""),
+        ].filter(Boolean).join(" · ");
+        return `
+          <div class="radar-card">
+            <div class="radar-card-top">
+              <div class="radar-card-meta">
+                <span class="radar-rank">${String(idx + 1).padStart(2, "0")}</span>
+                ${isTop ? `<span class="feed-eyebrow venue">${escapeHtml(p.ccf_rank)}</span>` : ""}
+                <span class="feed-eyebrow">${escapeHtml(p.domain_tag || "LLM")}</span>
+                ${subMeta ? `<span class="feed-meta-inline">${escapeHtml(subMeta)}</span>` : ""}
+              </div>
+              <span class="radar-score">${escapeHtml(p.quality_score || "-")}/10</span>
+            </div>
+            <h3 class="radar-card-title">${escapeHtml(p.title_zh || p.title)}</h3>
+            <div class="radar-card-en">${escapeHtml(p.title || "")}${p.arxiv_id ? ` · ${escapeHtml(p.arxiv_id)}` : ""}</div>
+            ${(p.organization || (p.authors && p.authors.length)) ? `<div class="radar-card-authors">${p.organization ? `<strong>${escapeHtml(p.organization)}</strong> · ` : ""}${escapeHtml((p.authors || []).join(", "))}</div>` : ""}
+            <p class="radar-card-liner">${fmtHighlight(p.one_liner || "")}</p>
+            ${p.why_read ? `<div class="radar-card-why">${fmtHighlight(p.why_read)}</div>` : ""}
+            <div class="radar-card-foot">
+              <a class="btn" href="${link}" target="_blank" style="text-decoration:none;height:30px;font-size:12px;">原文 / PDF ↗</a>
+              <div style="display:flex;gap:8px;">
+                <button class="btn" style="height:30px;font-size:12px;" onclick="saveFromRadar(${idx})">收藏书架</button>
+                <button class="btn btn-primary" style="height:30px;font-size:12px;" onclick="readFromRadar(${idx})">进入精读</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+      document.getElementById("radarBody").innerHTML = trend + `<div class="radar-grid">${items}</div>`;
+    }
+
+    async function saveFromRadar(idx) {
+      const p = currentRadarPapers[idx];
+      if (!p) return;
+      try {
+        const res = await fetch("/api/saved", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            paper_id: p.arxiv_id || p.pdf_url || "",
+            title: p.title || "",
+            title_zh: p.title_zh || "",
+            domain_tag: p.domain_tag || "",
+            ccf_rank: p.ccf_rank || "",
+            organization: p.organization || "",
+            authors: p.authors || [],
+            highlight: p.one_liner || p.why_read || "",
+            pdf_url: p.pdf_url || "",
+          }),
+        });
+        if (!res.ok) throw new Error("收藏失败");
+        showFeedToast(`<span>已收藏至想看书架：《${escapeHtml((p.title_zh || p.title || "").slice(0, 22))}》</span>`);
+        refreshJobs();
+      } catch (e) {
+        showFeedToast(`<span>收藏失败：${escapeHtml(e.message)}</span>`);
+      }
+    }
+
+    async function fetchTodayRadar(mode = "all") {
+      const b1 = document.getElementById("radarFetchBtn");
+      const b2 = document.getElementById("radarVenueBtn");
+      if (b1) b1.disabled = true;
+      if (b2) b2.disabled = true;
+      document.getElementById("radarBody").innerHTML = `
+        <div class="radar-empty-box">
+          <h3>正在拉取并筛选今日高质量论文...</h3>
+          <p>正在汇总最新预印本与权威顶会候选，并进行 AI 评分排序（约 15~30 秒）。</p>
+        </div>
+      `;
+      try {
+        const res = await fetch(`/api/radar/fetch?mode=${encodeURIComponent(mode)}`, { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "拉取失败");
+        renderRadar(data);
+      } catch (e) {
+        document.getElementById("radarBody").innerHTML = `
+          <div class="radar-empty-box">
+            <h3>拉取失败</h3>
+            <p>${escapeHtml(e.message)}</p>
+            <button class="btn btn-primary" onclick="fetchTodayRadar('${mode}')">重试</button>
+          </div>
+        `;
+      } finally {
+        if (b1) b1.disabled = false;
+        if (b2) b2.disabled = false;
+      }
+    }
+
+    async function readFromRadar(idx) {
+      const p = currentRadarPapers[idx];
+      if (!p) return;
+      showBanner("info", `正在下载《${p.title_zh || p.title}》PDF 并深度精读（约 30~60 秒）...`);
+      try {
+        const res = await fetch("/api/analyze/arxiv", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ arxiv_input: p.arxiv_id || p.pdf_url || "", pdf_url: p.pdf_url || "", title_hint: p.title || "" }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "解析失败");
+        hideBanner();
+        renderPaper(data);
+        refreshStatus();
+      } catch (e) {
+        showBanner("error", "解析失败：" + e.message);
+      }
+    }
+
+    let allFeedPapers = [];
+    let currentFeedPapers = [];
+    let currentFeedFilter = "all";
+    let currentFeedIndex = 0;
+    let feedPage = 1;
+    let feedLoadingMore = false;
+
+    function matchesFeedFilter(p, f) {
+      if (f === "all") return true;
+      const rank = (p.ccf_rank || "").toUpperCase();
+      const tag = (p.domain_tag || "");
+      const text = `${p.title || ""} ${p.title_zh || ""} ${tag}`.toLowerCase();
+      if (f === "top") return rank.includes("CCF-A") || rank.includes("ICLR") || rank.includes("CCF-B");
+      if (f === "llm") return tag.includes("LLM核心") || tag.includes("大厂") || text.includes("deepseek") || text.includes("claude") || text.includes("openai") || text.includes("reasoning");
+      if (f === "agent") return tag.includes("Agent") || text.includes("agent");
+      if (f === "security") return tag.includes("安全") || text.includes("security") || text.includes("safety") || text.includes("jailbreak") || text.includes("poison") || text.includes("attack");
+      if (f === "code") return Boolean(p.github_url);
+      return true;
+    }
+
+    async function setFeedFilter(filterKey) {
+      currentFeedFilter = filterKey;
+      document.querySelectorAll(".filter-pill").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.f === filterKey);
+      });
+      if (filterKey === "all" && allFeedPapers.length) {
+        renderFeed({ papers: allFeedPapers }, false);
+        return;
+      }
+      // Dedicated backend channel fetch (~2-3s) so CCF-A / Security / Agent / Open-Source are always full!
+      const scroller = document.getElementById("feedScroller");
+      scroller.innerHTML = `
+        <div class="feed-slide">
+          <div class="empty-hero">
+            <h2>正在直连拉取「${escapeHtml(document.querySelector(`.filter-pill[data-f="${filterKey}"]`)?.textContent || filterKey)}」专属频道...</h2>
+            <p>约 2~3 秒出满屏专属论文。</p>
+          </div>
+        </div>
+      `;
+      try {
+        const res = await fetch("/api/feed/more", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ page: 1, channel: filterKey, exclude_ids: [] }),
+        });
+        const data = await res.json();
+        renderFeed({ papers: (data && data.papers) || [] }, true);
+        feedPage = 2;
+      } catch (e) {
+        scroller.innerHTML = `<div class="feed-slide"><div class="empty-hero"><h2>拉取失败</h2><p>${escapeHtml(e.message)}</p></div></div>`;
+      }
+    }
+
+    async function playPaperAudio() {
+      if (!currentPaper) return;
+      const btn = document.getElementById("listenBtn");
+      const bar = document.getElementById("audioBar");
+      const audio = document.getElementById("paperAudioEl");
+      btn.disabled = true;
+      btn.textContent = "⏳ 合成语音中...";
+      try {
+        const res = await fetch(`/api/audio/${encodeURIComponent(currentPaper.paper_id)}`, { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "语音生成失败");
+        audio.src = data.audio_url + "?t=" + Date.now();
+        bar.classList.add("open");
+        audio.play().catch(() => {});
+      } catch (e) {
+        showBanner("error", "语音导读失败：" + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🎧 语音导读";
+      }
+    }
+
+    function setAudioRate(rate) {
+      const audio = document.getElementById("paperAudioEl");
+      if (audio) audio.playbackRate = rate;
+    }
+
+    function closeAudioBar() {
+      const bar = document.getElementById("audioBar");
+      const audio = document.getElementById("paperAudioEl");
+      if (audio) { audio.pause(); audio.currentTime = 0; }
+      if (bar) bar.classList.remove("open");
+    }
+
+    async function openFeed() {
+      document.getElementById("feedOverlay").classList.add("open");
+      try {
+        const res = await fetch("/api/feed/latest");
+        const data = await res.json();
+        if (data && data.papers && data.papers.length) {
+          renderFeed(data);
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    function closeFeed() {
+      document.getElementById("feedOverlay").classList.remove("open");
+      if (!currentPaper) renderStudioGrid();
+    }
+
+    async function refreshFeedPool() {
+      const btn = document.getElementById("feedRefreshBtn");
+      btn.disabled = true;
+      btn.style.opacity = "0.45";
+      document.getElementById("feedScroller").innerHTML = `
+        <div class="feed-slide">
+          <div class="empty-hero">
+            <h2>正在拉取最新论文...</h2>
+            <p>正在汇总 HuggingFace Daily Papers、arXiv 与顶会列表，完成后将自动展示。</p>
+          </div>
+        </div>
+      `;
+      try {
+        const res = await fetch("/api/feed/refresh", { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "拉取失败");
+        renderFeed(data);
+      } catch (e) {
+        document.getElementById("feedScroller").innerHTML =
+          `<div class="feed-slide"><div class="empty-hero"><h2>拉取失败</h2><p>${escapeHtml(e.message)}</p></div></div>`;
+      } finally {
+        btn.disabled = false;
+        btn.style.opacity = "";
+      }
+    }
+
+    function fmtFeedText(str, keywords = [], role = "") {
+      let html = escapeHtml(str);
+      const roleCls = role ? ` ${role}` : "";
+      const hasExplicitBold = /\*\*[^*]{2,40}\*\*/.test(html);
+      // 1. Explicit LLM **...** anchors (highest priority)
+      html = html.replace(/\*\*([^*]{2,44})\*\*/g, `<span class="hl-focus${roleCls}">$1</span>`);
+      // 2. Bracketed tags 【...】 or leading Chinese colon phrase
+      html = html.replace(/(【[^】]{2,20}】)/g, `<span class="hl-focus${roleCls}">$1</span>`);
+      html = html.replace(/^([^<>：:，。；]{2,18})([：:])/, `<span class="hl-focus${roleCls}">$1</span>$2`);
+      // 3. Quoted concepts 「...」
+      html = html.replace(/(「[^」]{2,28}」)/g, '<span class="hl-term">$1</span>');
+      // 4. Quantitative metrics & model scales (60万, 9B/27B, 2K/4K/8K, +12.5%, 3.2x)
+      html = html.replace(/([+-<>≤≥]?\d+(?:\.\d+)?(?:%|x\b|倍|万|亿|[KMBT]\b(?:\/\d+[KMBT]\b)*))/g, '<span class="hl-num">$1</span>');
+      // 5. Auto-highlight card keywords inside plain legacy cached text (so old cached cards also scan instantly!)
+      if (!hasExplicitBold && Array.isArray(keywords) && keywords.length) {
+        const sortedKws = [...keywords].filter(k => k && k.length >= 2).sort((a, b) => b.length - a.length);
+        for (const kw of sortedKws) {
+          const escKw = escapeHtml(kw).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          // Replace only outside existing HTML tags
+          html = html.replace(new RegExp(`(?![^<]*>)(${escKw})`, "g"), '<span class="hl-kw">$1</span>');
+        }
+      }
+      return html;
+    }
+
+    function renderFeedCardBodyInner(p) {
+      if (!p.method && !p.highlight) {
+        return `
+          <div style="padding:6px 0 12px;">
+            <div class="skel-line" style="width:92%;height:16px;margin-bottom:14px;"></div>
+            <div class="skel-line" style="width:100%;"></div>
+            <div class="skel-line" style="width:84%;"></div>
+            <div class="skel-line" style="width:96%;margin-top:16px;"></div>
+            <div class="skel-line" style="width:76%;"></div>
+          </div>
+          <div class="feed-row" style="opacity:0.75;">
+            <div class="feed-row-label" style="color:var(--muted);">原文摘要预览（中文卡片约 4 秒原地浮现）</div>
+            <div style="font-size:13.5px;">${escapeHtml(p.problem || p.raw_abstract || "")}</div>
+          </div>
+        `;
+      }
+      const kws = p.keywords || [];
+      const anchors = (p.key_points && p.key_points.length) ? p.key_points : kws;
+      const anchorStrip = anchors.length ? `
+        <div class="feed-kp-strip">
+          ${anchors.slice(0, 4).map(kp => `<span class="feed-kp-chip"><span class="feed-kp-dot"></span>${escapeHtml(kp)}</span>`).join("")}
+        </div>
+      ` : "";
+      const showBottomKws = Boolean(p.key_points && p.key_points.length && kws.length);
+      return `
+        <div class="fade-in-up">
+          ${p.highlight ? `
+            <div class="feed-highlight">
+              <div class="feed-highlight-kicker">
+                <span>核心亮点</span>
+                ${p.paper_kind ? `<span class="feed-kind-pill">${escapeHtml(p.paper_kind)}</span>` : ""}
+              </div>
+              <div>${fmtFeedText(p.highlight, kws, "is-method")}</div>
+              ${anchorStrip}
+            </div>
+          ` : ""}
+          <div class="feed-spec-list">
+            <div class="feed-spec-row">
+              <div class="feed-spec-key is-problem"><span class="feed-spec-num">01</span><span>问题</span></div>
+              <div class="feed-spec-val">${fmtFeedText(p.problem || "", kws, "is-problem")}</div>
+            </div>
+            <div class="feed-spec-row">
+              <div class="feed-spec-key is-method"><span class="feed-spec-num">02</span><span>方法</span></div>
+              <div class="feed-spec-val">${fmtFeedText(p.method || "", kws, "is-method")}</div>
+            </div>
+            <div class="feed-spec-row">
+              <div class="feed-spec-key is-result"><span class="feed-spec-num">03</span><span>结论</span></div>
+              <div class="feed-spec-val">${fmtFeedText(p.conclusion || "", kws, "is-result")}</div>
+            </div>
+          </div>
+          ${p.worth_reading ? `<div class="feed-worth"><span class="feed-worth-tag">速判</span><span>${fmtFeedText(p.worth_reading, [], "is-result")}</span></div>` : ""}
+          ${showBottomKws ? `<div class="feed-kw-row">${kws.map(k => `<span class="feed-kw">#${escapeHtml(k)}</span>`).join("")}</div>` : ""}
+        </div>
+      `;
+    }
+
+    const enrichingIds = new Set();
+    async function enrichVisibleWindow(centerIdx) {
+      // Enrich current card + next 2 cards concurrently (~4s each, cached permanently on disk!)
+      for (let i = centerIdx; i <= Math.min(centerIdx + 2, currentFeedPapers.length - 1); i++) {
+        const p = currentFeedPapers[i];
+        if (!p || p.enriched || (p.highlight && p.method) || enrichingIds.has(p.arxiv_id)) continue;
+        enrichingIds.add(p.arxiv_id);
+        fetch("/api/feed/enrich", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            arxiv_id: p.arxiv_id,
+            title: p.title || "",
+            abstract: p.raw_abstract || p.problem || "",
+          }),
+        })
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            if (!data || !data.highlight) return;
+            Object.assign(p, data, { enriched: true });
+            const titleEl = document.getElementById(`feedTitle-${i}`);
+            const bodyEl = document.getElementById(`feedBody-${i}`);
+            if (titleEl && data.title_zh) titleEl.textContent = data.title_zh;
+            if (bodyEl) bodyEl.innerHTML = renderFeedCardBodyInner(p);
+          })
+          .catch(() => {})
+          .finally(() => enrichingIds.delete(p.arxiv_id));
+      }
+    }
+
+    function buildFeedSlideHtml(p, idx) {
+      const thumbUrl = `/api/thumb/${encodeURIComponent(p.arxiv_id || "")}?pdf_url=${encodeURIComponent(p.pdf_url || "")}`;
+      const isTopVenue = Boolean(p.ccf_rank && (p.ccf_rank === "CCF-A" || p.ccf_rank.includes("ICLR")));
+      const metaBits = [
+        !isTopVenue && p.ccf_rank ? p.ccf_rank : "",
+        p.venue || p.source || "",
+        p.citations ? `${p.citations} 引用` : (p.upvotes ? `HF ${p.upvotes}` : ""),
+      ].filter(Boolean).join(" · ");
+      const ghSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>`;
+      return `
+        <div class="feed-slide" data-idx="${idx}">
+          <div class="feed-card" id="feedCard-${idx}">
+            <div class="swipe-hint" id="swipeHint-${idx}">右滑收藏至书架</div>
+            <div class="feed-grid">
+              <div class="feed-visual-col" id="feedVis-${idx}">
+                <img class="feed-thumb" src="${thumbUrl}" alt="论文首页预览" loading="lazy" draggable="false"
+                  onload="this.classList.add('loaded')"
+                  onclick="openFeedThumbModal(${idx}, '${thumbUrl}')"
+                  onerror="this.style.display='none';this.nextElementSibling.style.display='block';" />
+                <div style="display:none;text-align:center;color:var(--muted);padding:24px;">
+                  <div style="font-size:18px;font-weight:600;color:var(--text);margin-bottom:8px;">${escapeHtml(p.domain_tag || "前沿论文")}</div>
+                  <div style="font-size:13px;">${escapeHtml(p.arxiv_id || "")} · 右滑收藏或点击右侧按钮精读</div>
+                </div>
+              </div>
+              <div class="feed-info-col">
+                <div class="feed-meta-top">
+                  <div class="feed-meta-left">
+                    ${isTopVenue ? `<span class="feed-eyebrow venue">${escapeHtml(p.ccf_rank)}</span>` : ""}
+                    <span class="feed-eyebrow">${escapeHtml(p.domain_tag || "LLM 前沿")}</span>
+                    ${metaBits ? `<span class="feed-meta-inline">${escapeHtml(metaBits)}</span>` : ""}
+                  </div>
+                  ${p.github_url ? `<a class="feed-gh-pill" href="${escapeHtml(p.github_url)}" target="_blank" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation()">${ghSvg}<span>${p.github_stars ? p.github_stars : "Code"}</span></a>` : ""}
+                </div>
+                <h2 class="feed-title" id="feedTitle-${idx}">${escapeHtml(p.title_zh || p.title)}</h2>
+                <div class="feed-en">${escapeHtml(p.title || "")}${p.arxiv_id ? ` · ${escapeHtml(p.arxiv_id)}` : ""}</div>
+                ${(p.organization || (p.authors && p.authors.length)) ? `<div class="feed-authors">${p.organization ? `<strong>${escapeHtml(p.organization)}</strong> · ` : ""}${escapeHtml((p.authors || []).join(", "))}</div>` : ""}
+                <div id="feedBody-${idx}">
+                  ${renderFeedCardBodyInner(p)}
+                </div>
+                <div class="feed-card-bar">
+                  <span class="feed-swipe-cue">右滑或按 → 收藏至书架（零额度消耗）</span>
+                  <div style="display:flex;gap:8px;">
+                    <button class="btn" style="height:30px;font-size:12px;" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation();downloadFeedShareCard(${idx})">分享卡片</button>
+                    <button class="btn" style="height:30px;font-size:12px;" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation();pickFromFeed(${idx})">收藏书架</button>
+                    <button class="btn btn-primary" style="height:30px;font-size:12px;" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation();deepReadFromFeed(${idx})">立即精读</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    async function deepReadFromFeed(idx) {
+      const p = currentFeedPapers[idx];
+      if (!p) return;
+      closeFeed();
+      showBanner("info", `正在下载《${p.title_zh || p.title}》PDF 并深度精读（约 30~60 秒）...`);
+      try {
+        const res = await fetch("/api/analyze/arxiv", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ arxiv_input: p.arxiv_id || p.pdf_url || "", pdf_url: p.pdf_url || "", title_hint: p.title || "" }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "解析失败");
+        hideBanner();
+        renderPaper(data);
+        refreshStatus();
+      } catch (e) {
+        showBanner("error", "解析失败：" + e.message);
+      }
+    }
+
+    function attachSwipeGesture(idx) {
+      const card = document.getElementById(`feedCard-${idx}`);
+      const hint = document.getElementById(`swipeHint-${idx}`);
+      if (!card) return;
+
+      // Prevent native image/link ghost-dragging from hijacking swipe gestures
+      card.addEventListener("dragstart", (e) => e.preventDefault());
+
+      // Smooth rubber-band curve: 1:1 up to 120px, then gentle elastic resistance (no sudden wall)
+      const easeDrag = (d) => (d <= 120 ? d : 120 + (d - 120) * 0.35);
+
+      let rafId = null;
+      const paint = (tx, ty, rot, hintOpacity, hintText) => {
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          card.style.transform = `translate3d(${tx}px, ${ty}px, 0) rotate(${rot}deg)`;
+          if (hint) {
+            hint.style.opacity = String(hintOpacity);
+            if (hintText) hint.textContent = hintText;
+          }
+        });
+      };
+
+      const commitRightSwipe = () => {
+        if (rafId) cancelAnimationFrame(rafId);
+        card.classList.remove("dragging");
+        card.style.transform = "translate3d(42%, 0, 0) rotate(3deg)";
+        card.style.opacity = "0";
+        if (hint) hint.style.opacity = "0";
+        setTimeout(() => {
+          card.style.transform = "translate3d(0, 0, 0)";
+          card.style.opacity = "1";
+          pickFromFeed(idx);
+        }, 170);
+      };
+
+      const resetCard = () => {
+        if (rafId) cancelAnimationFrame(rafId);
+        card.classList.remove("dragging");
+        card.style.transform = "translate3d(0, 0, 0)";
+        if (hint) hint.style.opacity = "0";
+      };
+
+      // 1. Touch gestures (mobile / tablet)
+      let tStartX = 0, tStartY = 0, tDx = 0, tAxis = null;
+      card.addEventListener("touchstart", (e) => {
+        tStartX = e.touches[0].clientX;
+        tStartY = e.touches[0].clientY;
+        tDx = 0;
+        tAxis = null;
+      }, { passive: true });
+      card.addEventListener("touchmove", (e) => {
+        const curX = e.touches[0].clientX - tStartX;
+        const curY = e.touches[0].clientY - tStartY;
+        if (!tAxis && (Math.abs(curX) > 6 || Math.abs(curY) > 6)) {
+          tAxis = Math.abs(curX) > Math.abs(curY) ? "x" : "y";
+          if (tAxis === "x") card.classList.add("dragging");
+        }
+        if (tAxis === "x" && curX > 0) {
+          tDx = curX;
+          const tx = easeDrag(tDx);
+          paint(tx, 0, Math.min(tx / 85, 2.5), Math.min(tDx / 90, 1), tDx > 85 ? "松手收藏到书架 ★" : "右滑收藏想看 ★");
+        }
+      }, { passive: true });
+      card.addEventListener("touchend", () => {
+        if (tAxis === "x" && tDx > 85) commitRightSwipe();
+        else resetCard();
+        tDx = 0;
+        tAxis = null;
+      });
+
+      // 2. Unified Pointer/Mouse drag gestures (desktop: 1:1 GPU follow)
+      let mDown = false, mStartX = 0, mStartY = 0, mDx = 0, mDy = 0, mAxis = null, mMoved = false;
+      card.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "touch" || e.button !== 0) return;
+        mDown = true;
+        mMoved = false;
+        mAxis = null;
+        mStartX = e.clientX;
+        mStartY = e.clientY;
+        mDx = 0;
+        mDy = 0;
+        card.setPointerCapture(e.pointerId);
+      });
+      card.addEventListener("pointermove", (e) => {
+        if (!mDown) return;
+        mDx = e.clientX - mStartX;
+        mDy = e.clientY - mStartY;
+        if (!mMoved && Math.hypot(mDx, mDy) > 6) {
+          mMoved = true;
+          card.classList.add("dragging");
+        }
+        if (!mAxis && (Math.abs(mDx) > 8 || Math.abs(mDy) > 8)) {
+          mAxis = Math.abs(mDx) >= Math.abs(mDy) ? "x" : "y";
+        }
+        if (mAxis === "x" && mDx > 0) {
+          const tx = easeDrag(mDx);
+          paint(tx, 0, Math.min(tx / 90, 2.4), Math.min(mDx / 95, 1), mDx > 95 ? "松手收藏到书架 ★" : "向右拖收藏想看 ★");
+        } else if (mAxis === "y") {
+          const ty = Math.sign(mDy) * easeDrag(Math.abs(mDy)) * 0.45;
+          paint(0, ty, 0, 0, "");
+        }
+      });
+      const finishPointer = () => {
+        if (!mDown) return;
+        mDown = false;
+        if (mAxis === "x" && mDx > 95) {
+          commitRightSwipe();
+        } else {
+          resetCard();
+          if (mAxis === "y" && mDy < -60) scrollFeedTo(idx + 1);
+          else if (mAxis === "y" && mDy > 60) scrollFeedTo(idx - 1);
+        }
+        if (mMoved) {
+          card.dataset.justDragged = "1";
+          setTimeout(() => { card.dataset.justDragged = "0"; }, 120);
+        }
+        mAxis = null;
+      };
+      card.addEventListener("pointerup", finishPointer);
+      card.addEventListener("pointercancel", finishPointer);
+    }
+
+    let feedObserver = null;
+
+    function renderFeed(data, isChannel = false) {
+      if (!isChannel) {
+        allFeedPapers = data.papers || [];
+        feedPage = 1;
+        feedLoadingMore = false;
+      }
+      currentFeedPapers = data.papers || [];
+      currentFeedIndex = 0;
+      const scroller = document.getElementById("feedScroller");
+      const sentinelHtml = `
+        <div class="feed-slide" id="feedSentinelSlide">
+          <div class="empty-hero">
+            <h2 id="sentinelTitle">正在为你加载下一批前沿论文...</h2>
+            <p id="sentinelDesc">通常只需 3~4 秒自动续接。</p>
+            <div class="empty-actions">
+              <button class="btn btn-primary" onclick="loadMoreFeedPapers(true)">立即再拉一批</button>
+              <button class="btn" onclick="setFeedFilter('all')">切回全部前沿</button>
+            </div>
+          </div>
+        </div>
+      `;
+      scroller.innerHTML = currentFeedPapers.map((p, idx) => buildFeedSlideHtml(p, idx)).join("") + sentinelHtml;
+      currentFeedPapers.forEach((_, idx) => attachSwipeGesture(idx));
+      scroller.scrollTop = 0;
+      enrichVisibleWindow(0);
+
+      // IntersectionObserver on sentinel guarantees infinite loading even on fast scrollbar jumps
+      if (feedObserver) feedObserver.disconnect();
+      const sentinel = document.getElementById("feedSentinelSlide");
+      if (sentinel && "IntersectionObserver" in window) {
+        feedObserver = new IntersectionObserver((entries) => {
+          if (entries.some(e => e.isIntersecting)) {
+            loadMoreFeedPapers();
+          }
+        }, { root: scroller, threshold: 0.1 });
+        feedObserver.observe(sentinel);
+      }
+
+      let scrollRaf = null;
+      scroller.onscroll = () => {
+        if (scrollRaf) return;
+        scrollRaf = requestAnimationFrame(() => {
+          scrollRaf = null;
+          const h = scroller.clientHeight || 1;
+          const idx = Math.round(scroller.scrollTop / h);
+          const clamped = Math.max(0, Math.min(idx, currentFeedPapers.length - 1));
+          if (clamped !== currentFeedIndex) {
+            const prevPaper = currentFeedPapers[currentFeedIndex];
+            if (prevPaper && clamped > currentFeedIndex) {
+              fetch("/api/feed/interact", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  paper_id: prevPaper.arxiv_id,
+                  action: "skip",
+                  domain_tag: prevPaper.domain_tag || "",
+                  organization: prevPaper.organization || "",
+                  title: prevPaper.title || "",
+                }),
+              }).catch(() => {});
+            }
+            currentFeedIndex = clamped;
+            enrichVisibleWindow(currentFeedIndex);
+            if (!feedLoadingMore && currentFeedIndex >= currentFeedPapers.length - 10) {
+              loadMoreFeedPapers();
+            }
+          }
+        });
+      };
+
+      // TikTok-web crisp wheel snapping: 1 deliberate wheel flick = 1 smooth full slide, zero stutter!
+      let wheelLock = false;
+      scroller.onwheel = (e) => {
+        if (Math.abs(e.deltaY) < 12) return;
+        // If user is scrolling inside an overflowing info column, allow inner scroll first
+        const infoCol = e.target.closest && e.target.closest(".feed-info-col");
+        if (infoCol && infoCol.scrollHeight > infoCol.clientHeight + 4) {
+          const atTop = infoCol.scrollTop <= 1;
+          const atBottom = infoCol.scrollTop + infoCol.clientHeight >= infoCol.scrollHeight - 2;
+          if ((e.deltaY > 0 && !atBottom) || (e.deltaY < 0 && !atTop)) {
+            return;
+          }
+        }
+        e.preventDefault();
+        if (wheelLock) return;
+        wheelLock = true;
+        scrollFeedTo(currentFeedIndex + (e.deltaY > 0 ? 1 : -1));
+        setTimeout(() => { wheelLock = false; }, 340);
+      };
+
+      // Immediately pre-warm buffer if initial pool has <= 12 papers
+      if (currentFeedPapers.length <= 12) {
+        loadMoreFeedPapers();
+      }
+    }
+
+    async function loadMoreFeedPapers(manual = false) {
+      if (feedLoadingMore) return;
+      feedLoadingMore = true;
+      const sTitle = document.getElementById("sentinelTitle");
+      if (sTitle) sTitle.textContent = "正在为你加载下一批前沿论文...";
+      try {
+        let addedFirstIdx = -1;
+        const res = await fetch("/api/feed/more", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            page: feedPage,
+            channel: currentFeedFilter,
+            exclude_ids: currentFeedPapers.map(p => p.arxiv_id),
+          }),
+        });
+        const data = await res.json();
+        const more = (data && data.papers) || [];
+        feedPage += 1;
+        if (more.length) {
+          const sentinel = document.getElementById("feedSentinelSlide");
+          more.forEach((p) => {
+            if (currentFeedFilter === "all") allFeedPapers.push(p);
+            const newIdx = currentFeedPapers.length;
+            if (addedFirstIdx === -1) addedFirstIdx = newIdx;
+            currentFeedPapers.push(p);
+            const html = buildFeedSlideHtml(p, newIdx);
+            if (sentinel) sentinel.insertAdjacentHTML("beforebegin", html);
+            else document.getElementById("feedScroller").insertAdjacentHTML("beforeend", html);
+            attachSwipeGesture(newIdx);
+          });
+        }
+
+        if (addedFirstIdx !== -1) {
+          // If user was sitting on the loading sentinel slide, snap directly onto the first newly loaded paper!
+          const scroller = document.getElementById("feedScroller");
+          const onSentinel = scroller && (scroller.scrollTop / (scroller.clientHeight || 1)) >= addedFirstIdx - 0.3;
+          if (onSentinel || manual) {
+            scrollFeedTo(addedFirstIdx);
+            currentFeedIndex = addedFirstIdx;
+            enrichVisibleWindow(addedFirstIdx);
+          }
+        } else if (sTitle) {
+          sTitle.textContent = "本批暂未命中当前筛选条件";
+        }
+      } catch (e) {
+        console.error(e);
+        if (sTitle) sTitle.textContent = "拉取遇到网络波动，点击下方重试";
+      } finally {
+        feedLoadingMore = false;
+      }
+    }
+
+    function scrollFeedTo(idx) {
+      const scroller = document.getElementById("feedScroller");
+      if (idx >= 0 && idx < currentFeedPapers.length) {
+        scroller.scrollTo({ top: idx * scroller.clientHeight, behavior: "smooth" });
+      }
+    }
+
+    let toastTimer = null;
+    function showFeedToast(html, duration = 3800) {
+      const el = document.getElementById("feedToast");
+      el.innerHTML = html;
+      el.style.display = "flex";
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.style.display = "none"; }, duration);
+    }
+
+    async function pickFromFeed(idx) {
+      const p = currentFeedPapers[idx];
+      if (!p) return;
+      try {
+        // Right-swipe ONLY bookmarks to SQLite "想看书架" — zero LLM cost!
+        const res = await fetch("/api/saved", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            paper_id: p.arxiv_id || p.pdf_url || "",
+            title: p.title || "",
+            title_zh: p.title_zh || "",
+            domain_tag: p.domain_tag || "",
+            ccf_rank: p.ccf_rank || "",
+            organization: p.organization || "",
+            authors: p.authors || [],
+            highlight: p.highlight || p.problem || "",
+            pdf_url: p.pdf_url || "",
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "收藏失败");
+
+        scrollFeedTo(idx + 1);
+        showFeedToast(
+          `<span>★ 已收录进想看书架：《${escapeHtml((p.title_zh || p.title || "").slice(0, 22))}》</span>` +
+          `<button class="btn btn-emerald" style="height:26px;font-size:12px;" onclick="openQueueModal()">打开书架</button>`
+        );
+        refreshJobs();
+      } catch (e) {
+        showFeedToast(`<span>收藏失败：${escapeHtml(e.message)}</span>`);
+      }
+    }
+
+    let savedPapersCache = [];
+    let jobPollTimer = null;
+
+    async function refreshJobs() {
+      try {
+        const res = await fetch("/api/saved");
+        if (!res.ok) return;
+        const data = await res.json();
+        savedPapersCache = data.papers || [];
+        renderStudioGrid();
+        const analyzingCount = savedPapersCache.filter(p => p.read_status === "analyzing").length;
+
+        const btn = document.getElementById("queueBtn");
+        if (btn) {
+          btn.textContent = savedPapersCache.length > 0
+            ? `想看书架 (${savedPapersCache.length}${analyzingCount ? ` · 解析中${analyzingCount}` : ""})`
+            : "想看书架";
+          btn.style.borderColor = analyzingCount > 0 ? "var(--brand)" : "";
+          btn.style.color = analyzingCount > 0 ? "var(--brand)" : "";
+        }
+
+        const list = document.getElementById("queueList");
+        if (list) {
+          if (!savedPapersCache.length) {
+            list.innerHTML = `<p class="prose" style="color:var(--muted);">书架还是空的。在首页发现流里右滑感兴趣的论文就会收藏到这里（不消耗额度）。</p>`;
+          } else {
+            list.innerHTML = savedPapersCache.map((p, i) => {
+              const isReady = p.read_status === "ready" || p.read_status === "ingested";
+              const isBusy = p.read_status === "analyzing";
+              return `
+              <div class="history-item" style="flex-direction:column;align-items:stretch;gap:8px;cursor:default;">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+                  <div style="min-width:0;">
+                    <div class="chips" style="margin-bottom:5px;">
+                      ${p.ccf_rank ? `<span class="chip" style="font-size:11px;padding:1px 7px;">${escapeHtml(p.ccf_rank)}</span>` : ""}
+                      ${p.domain_tag ? `<span class="chip" style="font-size:11px;padding:1px 7px;color:var(--brand);">${escapeHtml(p.domain_tag)}</span>` : ""}
+                      <span class="chip" style="font-size:11px;padding:1px 7px;${isReady ? 'color:var(--emerald);border-color:var(--emerald);' : (isBusy ? 'color:var(--brand);' : '')}">${escapeHtml(p.stage || "待精读")}</span>
+                    </div>
+                    <strong style="font-size:14px;color:var(--text);line-height:1.4;display:block;">${escapeHtml(p.title_zh || p.title)}</strong>
+                    ${p.highlight ? `<div style="font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.5;">${escapeHtml(p.highlight)}</div>` : ""}
+                  </div>
+                </div>
+                ${isBusy ? `<div style="height:5px;border-radius:999px;background:var(--border);overflow:hidden;"><div style="height:100%;width:${p.progress || 20}%;background:var(--brand);transition:width 0.3s ease;"></div></div>` : ""}
+                <div style="display:flex;justify-content:flex-end;gap:8px;">
+                  <button class="btn" style="height:28px;font-size:12px;" onclick="removeSavedPaper('${escapeHtml(p.paper_id)}')">移除</button>
+                  ${isReady
+                    ? `<button class="btn btn-emerald" style="height:28px;font-size:12px;" onclick="openJobPaper('${escapeHtml(p.paper_id)}')">打开双栏精读</button>`
+                    : `<button class="btn btn-primary" style="height:28px;font-size:12px;" ${isBusy ? "disabled" : ""} onclick="startAnalyzeSaved(${i})">${isBusy ? "正在解析..." : "开始精读"}</button>`
+                  }
+                </div>
+              </div>
+            `;
+            }).join("");
+          }
+        }
+
+        if (analyzingCount > 0 && !jobPollTimer) {
+          jobPollTimer = setInterval(refreshJobs, 3000);
+        } else if (analyzingCount === 0 && jobPollTimer) {
+          clearInterval(jobPollTimer);
+          jobPollTimer = null;
+          refreshStatus();
+        }
+      } catch (e) { console.error(e); }
+    }
+
+    async function startAnalyzeSaved(idx) {
+      const p = savedPapersCache[idx];
+      if (!p) return;
+      try {
+        await fetch("/api/jobs/enqueue", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            arxiv_input: p.paper_id || p.pdf_url || "",
+            pdf_url: p.pdf_url || "",
+            title_hint: p.title_zh || p.title || "",
+            domain_tag: p.domain_tag || "",
+            organization: p.organization || "",
+          }),
+        });
+        refreshJobs();
+      } catch (e) { console.error(e); }
+    }
+
+    async function removeSavedPaper(paperId) {
+      try {
+        await fetch(`/api/saved/${encodeURIComponent(paperId)}`, { method: "DELETE" });
+        refreshJobs();
+      } catch (e) { console.error(e); }
+    }
+
+    function openQueueModal() {
+      openOverlay("queueModal");
+      refreshJobs();
+    }
+
+    async function openJobPaper(paperId) {
+      closeOverlay("queueModal");
+      await loadFromHistory(paperId);
+    }
+
+    function openWikiIntelModal() {
+      openOverlay("wikiIntelModal");
+      setTimeout(() => document.getElementById("wikiAskInput")?.focus(), 50);
+    }
+
+    async function askWholeWiki(event) {
+      event.preventDefault();
+      const input = document.getElementById("wikiAskInput");
+      const q = input.value.trim();
+      if (!q) return;
+      const out = document.getElementById("wikiIntelOutput");
+      const btn = document.getElementById("wikiAskBtn");
+      btn.disabled = true;
+      out.textContent = "正在通过向量检索整个 Obsidian Wiki 并综合分析...";
+      try {
+        const res = await fetch("/api/wiki/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question: q }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "检索失败");
+        const srcHtml = (data.sources && data.sources.length)
+          ? `<div class="chips" style="margin-bottom:12px;">${data.sources.map(s => `<span class="chip">[[${escapeHtml(s.note_stem)}]]${s.similarity ? ` (${s.similarity})` : ""}</span>`).join("")}</div>`
+          : "";
+        out.innerHTML = srcHtml + `<div>${fmtHighlight(data.answer || "")}</div>`;
+      } catch (e) {
+        out.textContent = "检索失败：" + e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function generateWeekly() {
+      const btn = document.getElementById("weeklyBtn");
+      const out = document.getElementById("wikiIntelOutput");
+      btn.disabled = true;
+      btn.textContent = "生成中...";
+      out.textContent = "正在汇总近 7 天精读论文并生成演进周报写入 Obsidian 03_Weekly/...";
+      try {
+        const res = await fetch("/api/wiki/weekly", { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "周报生成失败");
+        out.innerHTML =
+          `<div class="banner success" style="display:block;">已生成周报并归档至 Obsidian：<code>${escapeHtml(data.weekly_path)}</code>（汇总 ${data.paper_count} 篇论文）</div>` +
+          `<div>${escapeHtml(data.markdown || "")}</div>`;
+      } catch (e) {
+        out.textContent = "生成失败：" + e.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "生成本周趋势周报";
+      }
+    }
+
+    async function checkAuthAndBoot() {
+      try {
+        const res = await fetch("/api/auth/status");
+        const data = await res.json();
+        if (data.auth_required && !data.authenticated) {
+          openOverlay("authModal");
+          return;
+        }
+      } catch (e) { console.error(e); }
+      refreshStatus();
+      refreshJobs();
+      openFeed();
+    }
+
+    async function submitLogin(event) {
+      event.preventDefault();
+      const token = document.getElementById("authTokenInput").value.trim();
+      const err = document.getElementById("authErr");
+      err.textContent = "";
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "口令错误");
+        closeOverlay("authModal");
+        refreshStatus();
+        refreshJobs();
+        openFeed();
+      } catch (e) {
+        err.textContent = e.message;
+      }
+    }
+
+    // Keyboard shortcuts when TikTok Feed is open (Up/Down = browse, Right = deep-dive, Esc = close)
+    document.addEventListener("keydown", (e) => {
+      if (!document.getElementById("feedOverlay").classList.contains("open")) return;
+      if (e.key === "ArrowDown") { e.preventDefault(); scrollFeedTo(currentFeedIndex + 1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); scrollFeedTo(currentFeedIndex - 1); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); pickFromFeed(currentFeedIndex); }
+      else if (e.key === "Escape") { closeFeed(); }
+    });
+
+    // Editorial 2px reading progress bar for Dual-Pane Reader
+    const readerBodyEl = document.getElementById("readerBody");
+    if (readerBodyEl) {
+      readerBodyEl.addEventListener("scroll", () => {
+        const bar = document.getElementById("readProgressBar");
+        if (!bar) return;
+        const max = readerBodyEl.scrollHeight - readerBodyEl.clientHeight;
+        bar.style.width = max > 0 ? `${Math.min(100, (readerBodyEl.scrollTop / max) * 100)}%` : "0%";
+      }, { passive: true });
+    }
+
+    // Linear / Raycast style Ctrl+K / Cmd+K Command Palette
+    let cmdItems = [];
+    let cmdSelectedIdx = 0;
+
+    function openCmdPalette() {
+      openOverlay("cmdModal");
+      const inp = document.getElementById("cmdInput");
+      inp.value = "";
+      renderCmdList("");
+      setTimeout(() => inp.focus(), 30);
+    }
+
+    function renderCmdList(query) {
+      const q = (query || "").trim().toLowerCase();
+      const baseActions = [
+        { label: "频道：全部前沿", sub: "发现流", run: () => { openFeed(); setFeedFilter("all"); } },
+        { label: "频道：CCF-A & 顶会", sub: "2026 顶会专属", run: () => { openFeed(); setFeedFilter("top"); } },
+        { label: "频道：大厂 & LLM 核心", sub: "OpenAI / Claude / DeepSeek", run: () => { openFeed(); setFeedFilter("llm"); } },
+        { label: "频道：Agent 架构", sub: "规划 / 记忆 / MCP", run: () => { openFeed(); setFeedFilter("agent"); } },
+        { label: "频道：LLM & Agent 安全", sub: "攻防与对齐", run: () => { openFeed(); setFeedFilter("security"); } },
+        { label: "频道：已开源代码", sub: "带 GitHub 源码", run: () => { openFeed(); setFeedFilter("code"); } },
+        { label: "打开想看书架", sub: "右滑收藏列表", run: () => openQueueModal() },
+        { label: "问我的 Obsidian Wiki", sub: "跨论文语义检索", run: () => openWikiIntelModal() },
+        { label: "一键生成本周趋势周报", sub: "归档至 03_Weekly/", run: () => { openWikiIntelModal(); generateWeekly(); } },
+        { label: "添加 / 上传本地 PDF", sub: "arXiv 或本地文件", run: () => openAddModal() },
+        { label: "切换浅色 / 暗夜模式", sub: "主题", run: () => toggleTheme() },
+      ];
+      const paperActions = (cachedPapersList || []).map(p => ({
+        label: `精读：${p.title || p.paper_id}`,
+        sub: p.paper_id,
+        run: () => loadFromHistory(p.paper_id),
+      }));
+
+      cmdItems = [...baseActions, ...paperActions].filter(item =>
+        !q || item.label.toLowerCase().includes(q) || item.sub.toLowerCase().includes(q)
+      );
+
+      if (q && /\d{4}\.\d{4,5}/.test(q)) {
+        cmdItems.unshift({
+          label: `立即深度精读 arXiv: ${query.trim()}`,
+          sub: "下载 PDF + 多模态拆解",
+          run: () => {
+            document.getElementById("arxivInput").value = query.trim();
+            analyzeArxiv();
+          },
+        });
+      }
+
+      cmdSelectedIdx = 0;
+      const list = document.getElementById("cmdList");
+      if (!cmdItems.length) {
+        list.innerHTML = `<div style="padding:16px;text-align:center;color:var(--muted);font-size:13px;">没有匹配的指令或论文</div>`;
+        return;
+      }
+      list.innerHTML = cmdItems.slice(0, 12).map((it, i) => `
+        <div class="cmd-item ${i === 0 ? "selected" : ""}" onclick="execCmd(${i})">
+          <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:10px;">${escapeHtml(it.label)}</span>
+          <span class="cmd-item-sub" style="flex-shrink:0;">${escapeHtml(it.sub)}</span>
+        </div>
+      `).join("");
+
+      if (onlineSearchTimer) clearTimeout(onlineSearchTimer);
+      if (q.length >= 2) {
+        onlineSearchTimer = setTimeout(() => triggerOnlineCmdSearch(query), 380);
+      }
+    }
+
+    function execCmd(idx) {
+      const it = cmdItems[idx];
+      closeOverlay("cmdModal");
+      if (it && it.run) it.run();
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (document.getElementById("cmdModal").classList.contains("open")) closeOverlay("cmdModal");
+        else openCmdPalette();
+        return;
+      }
+      if (document.getElementById("cmdModal").classList.contains("open")) {
+        if (e.key === "Escape") { closeOverlay("cmdModal"); return; }
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          cmdSelectedIdx = Math.min(cmdSelectedIdx + 1, Math.min(cmdItems.length, 12) - 1);
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          cmdSelectedIdx = Math.max(cmdSelectedIdx - 1, 0);
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          execCmd(cmdSelectedIdx);
+          return;
+        }
+        document.querySelectorAll("#cmdList .cmd-item").forEach((el, i) => el.classList.toggle("selected", i === cmdSelectedIdx));
+        return;
+      }
+    });
+
+    async function loadCurrentNote(paperId) {
+      const area = document.getElementById("personalNoteArea");
+      const st = document.getElementById("noteSaveStatus");
+      if (!area) return;
+      area.value = "";
+      if (st) st.textContent = "加载批注中...";
+      try {
+        const res = await fetch(`/api/papers/${encodeURIComponent(paperId)}/note`);
+        const data = await res.json();
+        area.value = data.content || "";
+        if (st) st.textContent = data.updated_at ? `上次保存：${data.updated_at}` : "自动同步本地数据库与导出笔记";
+      } catch {
+        if (st) st.textContent = "自动同步本地数据库与导出笔记";
+      }
+    }
+
+    async function saveCurrentNote() {
+      if (!currentPaper) return;
+      const area = document.getElementById("personalNoteArea");
+      const st = document.getElementById("noteSaveStatus");
+      if (!area) return;
+      try {
+        const res = await fetch(`/api/papers/${encodeURIComponent(currentPaper.paper_id)}/note`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content: area.value }),
+        });
+        const data = await res.json();
+        if (st) st.textContent = `已保存 · ${data.updated_at || "刚刚"}`;
+      } catch (e) {
+        if (st) st.textContent = "保存失败：" + e.message;
+      }
+    }
+
+    async function loadRelatedPapers(paperId) {
+      const block = document.getElementById("relatedPapersBlock");
+      const list = document.getElementById("relatedPapersList");
+      if (!block || !list) return;
+      try {
+        const res = await fetch(`/api/papers/${encodeURIComponent(paperId)}/related`);
+        const data = await res.json();
+        const items = data.related || [];
+        if (!items.length) { block.style.display = "none"; return; }
+        block.style.display = "block";
+        list.innerHTML = items.map(p => `
+          <div class="history-item" style="margin:0;" onclick="loadFromHistory('${escapeHtml(p.paper_id)}')">
+            <div style="min-width:0;padding-right:10px;">
+              <div style="font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(p.title || p.paper_id)}</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(p.one_liner || p.recommended_topic || p.paper_id)}</div>
+            </div>
+            <span class="doc-badge">${escapeHtml(p.recommended_topic || p.paper_id)}</span>
+          </div>
+        `).join("");
+      } catch {
+        block.style.display = "none";
+      }
+    }
+
+    async function openSettingsModal() {
+      openOverlay("settingsModal");
+      try {
+        const res = await fetch("/api/settings");
+        const data = await res.json();
+        document.getElementById("setFocusInput").value = (data.research_focus || []).join(", ");
+        document.getElementById("setKwInput").value = (data.keywords || []).join(", ");
+        document.getElementById("setVenueInput").value = (data.top_venues || []).join(", ");
+        document.getElementById("setModelMeta").textContent =
+          `当前精读模型：${data.deep_model} ｜ 发现流模型：${data.feed_model} ｜ 向量模型：${data.embedding_model}`;
+      } catch (e) { console.error(e); }
+    }
+
+    async function saveUserSettings() {
+      const splitCsv = (id) => (document.getElementById(id)?.value || "").split(/[,，]/).map(s => s.trim()).filter(Boolean);
+      try {
+        const res = await fetch("/api/settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            research_focus: splitCsv("setFocusInput"),
+            keywords: splitCsv("setKwInput"),
+            top_venues: splitCsv("setVenueInput"),
+          }),
+        });
+        if (!res.ok) throw new Error("保存失败");
+        closeOverlay("settingsModal");
+        showFeedToast("<span>已保存兴趣画像配置（profile.yaml）</span>");
+      } catch (e) {
+        showFeedToast(`<span>保存失败：${escapeHtml(e.message)}</span>`);
+      }
+    }
+
+    function openExportModal() {
+      if (!currentPaper) return;
+      openOverlay("exportModal");
+    }
+
+    function exportCurrentPaper(fmt) {
+      if (!currentPaper) return;
+      closeOverlay("exportModal");
+      window.open(`/api/papers/${encodeURIComponent(currentPaper.paper_id)}/export?format=${fmt}`, "_blank");
+    }
+
+    async function copyCurrentPaperMarkdown() {
+      if (!currentPaper) return;
+      closeOverlay("exportModal");
+      try {
+        const res = await fetch(`/api/papers/${encodeURIComponent(currentPaper.paper_id)}/export?format=md`);
+        const text = await res.text();
+        await navigator.clipboard.writeText(text);
+        showFeedToast("<span>已复制完整精读 Markdown 到剪贴板</span>");
+      } catch (e) {
+        showFeedToast(`<span>复制失败：${escapeHtml(e.message)}</span>`);
+      }
+    }
+
+    function renderAndDownloadSharePng(card) {
+      const W = 960;
+      const canvas = document.createElement("canvas");
+      canvas.width = W;
+      canvas.height = 1080;
+      const ctx = canvas.getContext("2d");
+      const wrapLines = (text, maxW, font) => {
+        ctx.font = font;
+        const chars = String(text || "").replace(/\*\*/g, "").split("");
+        const lines = [];
+        let line = "";
+        for (const ch of chars) {
+          if (ctx.measureText(line + ch).width > maxW && line) {
+            lines.push(line);
+            line = ch;
+          } else {
+            line += ch;
+          }
+        }
+        if (line) lines.push(line);
+        return lines;
+      };
+
+      // Background
+      ctx.fillStyle = "#f6f7fb";
+      ctx.fillRect(0, 0, W, canvas.height);
+      // White Card
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = "rgba(15,23,42,0.08)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(40, 40, W - 80, canvas.height - 80, 22);
+      ctx.fill();
+      ctx.stroke();
+
+      let y = 102;
+      ctx.fillStyle = "#4f46e5";
+      ctx.font = "600 20px sans-serif";
+      ctx.fillText(`PAPER WIKI · ${card.badge || "前沿论文速读"}`, 84, y);
+      y += 48;
+
+      ctx.fillStyle = "#0f172a";
+      const titleLines = wrapLines(card.titleZh || card.title, W - 168, "700 34px sans-serif").slice(0, 3);
+      for (const l of titleLines) { ctx.fillText(l, 84, y); y += 46; }
+      ctx.fillStyle = "#64748b";
+      ctx.font = "400 18px sans-serif";
+      ctx.fillText(String(card.subtitle || "").slice(0, 82), 84, y + 4);
+      y += 46;
+
+      // Highlight Box
+      const hlLines = wrapLines(card.highlight || "", W - 210, "500 22px sans-serif").slice(0, 4);
+      const hlH = Math.max(96, hlLines.length * 34 + 44);
+      ctx.fillStyle = "rgba(79,70,229,0.065)";
+      ctx.beginPath();
+      ctx.roundRect(84, y, W - 168, hlH, 14);
+      ctx.fill();
+      ctx.fillStyle = "#4f46e5";
+      ctx.font = "700 16px sans-serif";
+      ctx.fillText("核心亮点", 106, y + 30);
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "500 22px sans-serif";
+      hlLines.forEach((l, i) => ctx.fillText(l, 106, y + 64 + i * 34));
+      y += hlH + 34;
+
+      const sections = [
+        { k: "01 问题", c: "#be123c", v: card.problem },
+        { k: "02 方法", c: "#4f46e5", v: card.method },
+        { k: "03 结论", c: "#059669", v: card.conclusion },
+      ];
+      for (const s of sections) {
+        if (!s.v || y > canvas.height - 150) continue;
+        ctx.fillStyle = s.c;
+        ctx.font = "700 18px sans-serif";
+        ctx.fillText(s.k, 84, y);
+        ctx.fillStyle = "#334155";
+        const lines = wrapLines(s.v, W - 260, "400 20px sans-serif").slice(0, 4);
+        lines.forEach((l, i) => ctx.fillText(l, 184, y + i * 31));
+        y += Math.max(46, lines.length * 31) + 26;
+      }
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "500 16px sans-serif";
+      ctx.fillText("Generated by Paper Wiki · 前沿论文精读空间", 84, canvas.height - 76);
+
+      const a = document.createElement("a");
+      a.download = `paper-wiki-${(card.id || "card").replace(/[^a-zA-Z0-9._-]+/g, "-")}.png`;
+      a.href = canvas.toDataURL("image/png");
+      a.click();
+      showFeedToast("<span>已生成高清精读分享卡片（PNG）</span>");
+    }
+
+    function downloadFeedShareCard(idx) {
+      const p = currentFeedPapers[idx];
+      if (!p) return;
+      renderAndDownloadSharePng({
+        id: p.arxiv_id,
+        badge: [p.ccf_rank, p.domain_tag].filter(Boolean).join(" · "),
+        titleZh: p.title_zh || p.title,
+        subtitle: `${p.title || ""} · ${p.arxiv_id || ""}`,
+        highlight: p.highlight || "",
+        problem: p.problem || "",
+        method: p.method || "",
+        conclusion: p.conclusion || "",
+      });
+    }
+
+    function downloadCurrentPaperShareCard() {
+      if (!currentPaper) return;
+      closeOverlay("exportModal");
+      const a = currentPaper.analysis || {};
+      renderAndDownloadSharePng({
+        id: currentPaper.paper_id,
+        badge: a.recommended_topic || "深度精读",
+        titleZh: a.title_zh || currentPaper.title,
+        subtitle: `${currentPaper.title || ""} · ${currentPaper.paper_id || ""}`,
+        highlight: a.one_liner || "",
+        problem: a.core_problem || a.background || "",
+        method: a.method_overview || "",
+        conclusion: a.conclusion || "",
+      });
+    }
+
+    let onlineSearchTimer = null;
+    async function triggerOnlineCmdSearch(rawQuery) {
+      const q = (rawQuery || "").trim();
+      if (q.length < 2) return;
+      try {
+        const res = await fetch(`/api/search/online?q=${encodeURIComponent(q)}&limit=6`);
+        const data = await res.json();
+        const inp = document.getElementById("cmdInput");
+        if (!inp || inp.value.trim() !== q) return;
+        const onlineItems = (data.results || []).map(r => ({
+          label: `[全网 arXiv] ${r.title}`,
+          sub: `${r.arxiv_id} · ${r.published || ""}`,
+          run: () => {
+            document.getElementById("arxivInput").value = r.arxiv_id;
+            analyzeArxiv();
+          },
+        }));
+        if (!onlineItems.length) return;
+        cmdItems = [...cmdItems.slice(0, 6), ...onlineItems];
+        const list = document.getElementById("cmdList");
+        if (list) {
+          list.innerHTML = cmdItems.slice(0, 12).map((it, i) => `
+            <div class="cmd-item ${i === cmdSelectedIdx ? "selected" : ""}" onclick="execCmd(${i})">
+              <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:10px;">${escapeHtml(it.label)}</span>
+              <span class="cmd-item-sub" style="flex-shrink:0;">${escapeHtml(it.sub)}</span>
+            </div>
+          `).join("");
+        }
+      } catch {}
+    }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    checkAuthAndBoot();
+  </script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+# 个人研究视角配置（AI 会按这里的偏好来筛选雷达、拆解方法、评估局限性并归类到 Wiki）
+reader_perspective: >
+  科研与工程两者兼顾：既讲清楚核心创新点、架构/训练机制与实验严谨性，
+  也评估真实生产环境的落地可行性、延迟/算力开销与开源复用价值。
+
+focus_domains:
+  - "头部大厂前沿论文与技术报告（OpenAI / Anthropic Claude / DeepSeek / Google DeepMind / Qwen）"
+  - "LLM 核心前沿（架构创新、推理/RL 后训练、长上下文、多模态、对齐）"
+  - "LLM Agent 架构、规划、记忆、工具调用、Coding Agent 与多智能体"
+  - "LLM 安全与 Agent 安全（MCP/工具投毒、提示词注入、越狱与鲁棒防御）"
+
+# Obsidian 02_Wiki/ 预设主题演进页（AI 会优先归类并增量更新这些页面，必要时也可新建）
+default_wiki_topics:
+  - "大厂前沿与LLM核心架构"
+  - "LLM-Agent架构与规划"
+  - "Agent记忆与工具调用"
+  - "Agent安全-攻击与防御演进"
+  - "LLM安全-越狱与提示词注入"
