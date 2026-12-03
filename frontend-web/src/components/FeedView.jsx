@@ -6,13 +6,17 @@ import {
   BookOpen,
   ExternalLink,
   HelpCircle,
+  LayoutGrid,
   RefreshCw,
   Search,
   Share2,
   Sparkles,
+  Square,
   Sun,
   Moon,
   Palette,
+  ThumbsDown,
+  ThumbsUp,
 } from 'lucide-react'
 import { downloadShareCardPng, extractCodeUrl, renderRichText } from '../lib/format'
 
@@ -51,13 +55,23 @@ export default function FeedView({
     }
   })())
   const [currentIdx, setCurrentIdx] = useState(() => channelIdxRef.current[channel] || 0)
+  const [layoutMode, setLayoutMode] = useState(() => localStorage.getItem('pw_feed_layout') || 'immersive') // 'immersive' | 'grid'
   const [navDir, setNavDir] = useState('down')
   const wheelStateRef = useRef({ lastTs: 0, lastAbs: 0, lockedUntil: 0 })
   const seenReportedRef = useRef(new Set())
   const [skipToast, setSkipToast] = useState('')
-  const [dragState, setDragState] = useState({ idx: -1, dx: 0 })
-  const dragRef = useRef({ active: false, idx: -1, startX: 0, startY: 0, dx: 0, dy: 0, pointerType: 'mouse', inScroll: false })
+  const touchRef = useRef({ active: false, idx: -1, startX: 0, startY: 0, startAtTop: true, startAtBottom: true })
   const [thumbStatus, setThumbStatus] = useState({}) // arxiv_id -> 'loaded' | 'error'
+
+  function toggleLayoutMode() {
+    setLayoutMode((m) => {
+      const next = m === 'grid' ? 'immersive' : 'grid'
+      try {
+        localStorage.setItem('pw_feed_layout', next)
+      } catch {}
+      return next
+    })
+  }
   const [jargonBox, setJargonBox] = useState({}) // arxiv_id -> { term, text, loading }
   const jargonReqRef = useRef({}) // arxiv_id -> latest request sequence id
 
@@ -152,6 +166,26 @@ export default function FeedView({
     setTimeout(() => setSkipToast((cur) => (cur === msg ? '' : cur)), 2200)
   }
 
+  function boostPaper(p) {
+    if (!p?.arxiv_id) return
+    seenReportedRef.current.add(p.arxiv_id)
+    fetch('/api/feed/interact', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        paper_id: p.arxiv_id,
+        action: 'like',
+        domain_tag: p.domain_tag || '',
+        organization: p.organization || '',
+        title: p.title || '',
+      }),
+    }).catch(() => {})
+    const tag = p.domain_tag || '该类'
+    const msg = `已增加「${tag}」类推荐`
+    setSkipToast(msg)
+    setTimeout(() => setSkipToast((cur) => (cur === msg ? '' : cur)), 2200)
+  }
+
   useEffect(() => {
     const onKey = (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return
@@ -216,45 +250,30 @@ export default function FeedView({
   }
 
   function onPointerDown(e, idx) {
-    if (e.target.closest('button, a, input')) return
+    if (e.pointerType !== 'touch' || e.target.closest('button, a, input')) return
     const infoCol = e.target.closest?.('.feed-info-scroll')
-    const inScroll = Boolean(infoCol && infoCol.scrollHeight > infoCol.clientHeight + 2)
-    dragRef.current = {
+    const canScroll = Boolean(infoCol && infoCol.scrollHeight > infoCol.clientHeight + 4)
+    touchRef.current = {
       active: true,
       idx,
       startX: e.clientX,
       startY: e.clientY,
-      dx: 0,
-      dy: 0,
-      pointerType: e.pointerType || 'mouse',
-      inScroll,
+      startAtTop: !canScroll || infoCol.scrollTop <= 4,
+      startAtBottom: !canScroll || infoCol.scrollTop + infoCol.clientHeight >= infoCol.scrollHeight - 6,
     }
   }
 
-  function onPointerMove(e) {
-    if (!dragRef.current.active) return
-    const dx = e.clientX - dragRef.current.startX
-    const dy = e.clientY - dragRef.current.startY
-    dragRef.current.dy = dy
-    if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-      dragRef.current.dx = dx
-      setDragState({ idx: dragRef.current.idx, dx })
-    }
-  }
+  function onPointerMove() {}
 
-  function onPointerUp() {
-    if (!dragRef.current.active) return
-    const { idx, dx, dy, pointerType, inScroll } = dragRef.current
-    dragRef.current.active = false
-    setDragState({ idx: -1, dx: 0 })
-    if (dx > 95 && papers[idx]) {
-      onBookmark(papers[idx])
-      scrollToSlide(idx + 1)
-    } else if (dx < -95 && papers[idx]) {
-      skipPaper(papers[idx])
-      scrollToSlide(idx + 1)
-    } else if (pointerType === 'touch' && !inScroll && Math.abs(dy) > 55 && Math.abs(dy) > Math.abs(dx) * 1.2) {
-      scrollToSlide(idx + (dy < 0 ? 1 : -1))
+  function onPointerUp(e) {
+    if (!touchRef.current.active) return
+    const { idx, startX, startY, startAtTop, startAtBottom } = touchRef.current
+    touchRef.current.active = false
+    const dx = (e?.clientX ?? startX) - startX
+    const dy = (e?.clientY ?? startY) - startY
+    if (Math.abs(dy) > 52 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+      if (dy < 0 && startAtBottom) scrollToSlide(idx + 1)
+      else if (dy > 0 && startAtTop) scrollToSlide(idx - 1)
     }
   }
 
@@ -262,78 +281,114 @@ export default function FeedView({
 
   return (
     <div className="fixed inset-0 z-40 flex flex-col bg-canvas ink-canvas">
-      {/* Single-Row Ultra-Clean Topbar (Brand · Channels · Actions) */}
-      <header className="h-14 px-6 border-b border-line bg-surface ink-glass flex items-center justify-between gap-4 shrink-0">
-        <div className="flex items-center gap-3 shrink-0">
-          <button
-            onClick={onOpenLibrary}
-            className="flex items-center gap-2 text-ink font-semibold text-[15px] tracking-tight ink-serif hover:opacity-80 transition"
-          >
-            <BookOpen className="w-4 h-4 text-brand" />
-            <span>Paper Wiki</span>
-          </button>
-          <button
-            onClick={onOpenCmd}
-            className="hidden md:inline-flex items-center gap-2 h-8 px-2.5 rounded-lg bg-subtle border border-line text-muted text-xs hover:text-ink hover:border-line-strong transition"
-          >
-            <Search className="w-3.5 h-3.5" />
-            <span>搜索论文</span>
-            <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-surface border border-line">⌘K</kbd>
-          </button>
+      {/* Responsive Topbar: Single-Row on Desktop, Clean 2-Row on Mobile Portrait */}
+      <header className="border-b border-line bg-surface ink-glass shrink-0">
+        <div className="h-12 sm:h-14 px-3.5 sm:px-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              onClick={onOpenLibrary}
+              className="flex items-center gap-2 text-ink font-semibold text-[15px] tracking-tight ink-serif hover:opacity-80 transition"
+            >
+              <BookOpen className="w-4 h-4 text-brand" />
+              <span>Paper Wiki</span>
+            </button>
+            <button
+              onClick={onOpenCmd}
+              className="hidden md:inline-flex items-center gap-2 h-8 px-2.5 rounded-lg bg-subtle border border-line text-muted text-xs hover:text-ink hover:border-line-strong transition"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>搜索论文</span>
+              <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-surface border border-line">⌘K</kbd>
+            </button>
+          </div>
+
+          {/* Desktop Integrated Channel Tabs */}
+          <nav className="hidden md:flex items-center gap-1 overflow-x-auto no-scrollbar">
+            {CHANNELS.map((c) => {
+              const active = channel === c.key
+              return (
+                <button
+                  key={c.key}
+                  onClick={() => onSelectChannel(c.key)}
+                  className={`relative px-3 py-1.5 rounded-lg text-[13px] whitespace-nowrap transition-all duration-200 ${
+                    active
+                      ? 'bg-subtle text-ink font-semibold'
+                      : 'text-muted hover:text-ink hover:bg-subtle/60'
+                  }`}
+                >
+                  {c.label}
+                  <span
+                    className={`pointer-events-none absolute left-2.5 right-2.5 -bottom-[1px] h-[2px] rounded-full bg-brand transition-all duration-200 ${
+                      active ? 'opacity-100 scale-x-100' : 'opacity-0 scale-x-50'
+                    }`}
+                  />
+                </button>
+              )
+            })}
+          </nav>
+
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              onClick={onOpenCmd}
+              title="搜索论文"
+              className="md:hidden w-8 h-8 rounded-lg flex items-center justify-center text-muted hover:text-ink hover:bg-subtle transition"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+            <button
+              onClick={toggleLayoutMode}
+              title={layoutMode === 'grid' ? '切回单篇沉浸流' : '切到小红书式瀑布流（先挑后看）'}
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-muted hover:text-ink hover:bg-subtle transition"
+            >
+              {layoutMode === 'grid' ? <Square className="w-4 h-4 text-brand" /> : <LayoutGrid className="w-4 h-4" />}
+            </button>
+            <button
+              onClick={onRefresh}
+              title="刷新论文池"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-muted hover:text-ink hover:bg-subtle transition"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-brand' : ''}`} />
+            </button>
+            <button
+              onClick={onCycleTheme}
+              title="切换主题（浅色 / 暗夜 / 黑金水墨）"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-muted hover:text-ink hover:bg-subtle transition"
+            >
+              <ThemeIcon className="w-4 h-4" />
+            </button>
+            <button
+              onClick={onOpenLibrary}
+              className="h-8 px-3 sm:px-3.5 rounded-lg bg-ink text-[var(--surface)] text-xs font-medium hover:opacity-90 transition flex items-center gap-1.5"
+            >
+              <span>工作台</span>
+              {savedCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-brand text-white text-[10px] font-semibold">
+                  {savedCount}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
 
-        {/* Integrated Channel Tabs (Zero Double-Header Clutter!) */}
-        <nav className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+        {/* Mobile Dedicated Horizontal-Scroll Channel Bar */}
+        <nav className="md:hidden flex items-center gap-1.5 px-3 pb-2.5 overflow-x-auto no-scrollbar">
           {CHANNELS.map((c) => {
             const active = channel === c.key
             return (
               <button
                 key={c.key}
                 onClick={() => onSelectChannel(c.key)}
-                className={`relative px-3 py-1.5 rounded-lg text-[13px] whitespace-nowrap transition-all duration-200 ${
+                className={`px-3 py-1 rounded-full text-xs whitespace-nowrap transition-all shrink-0 ${
                   active
-                    ? 'bg-subtle text-ink font-semibold'
-                    : 'text-muted hover:text-ink hover:bg-subtle/60'
+                    ? 'bg-brand text-white font-semibold'
+                    : 'bg-subtle/75 text-prose hover:bg-subtle'
                 }`}
               >
                 {c.label}
-                <span
-                  className={`pointer-events-none absolute left-2.5 right-2.5 -bottom-[1px] h-[2px] rounded-full bg-brand transition-all duration-200 ${
-                    active ? 'opacity-100 scale-x-100' : 'opacity-0 scale-x-50'
-                  }`}
-                />
               </button>
             )
           })}
         </nav>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            onClick={onRefresh}
-            title="刷新论文池"
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-muted hover:text-ink hover:bg-subtle transition"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-brand' : ''}`} />
-          </button>
-          <button
-            onClick={onCycleTheme}
-            title="切换主题（浅色 / 暗夜 / 黑金水墨）"
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-muted hover:text-ink hover:bg-subtle transition"
-          >
-            <ThemeIcon className="w-4 h-4" />
-          </button>
-          <button
-            onClick={onOpenLibrary}
-            className="h-8 px-3.5 rounded-lg bg-ink text-[var(--surface)] text-xs font-medium hover:opacity-90 transition flex items-center gap-1.5"
-          >
-            <span>工作台</span>
-            {savedCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-brand text-white text-[10px] font-semibold">
-                {savedCount}
-              </span>
-            )}
-          </button>
-        </div>
       </header>
 
       {/* Silky Cross-Fade Stage (Zero Scroll-Snap Stutter!) */}
@@ -354,50 +409,132 @@ export default function FeedView({
           <div className="h-full flex flex-col items-center justify-center text-center px-6">
             <div className="text-base font-semibold text-ink mb-2">暂无论文</div>
             <button
+              onClick={toggleLayoutMode}
+              title={layoutMode === 'grid' ? '切回单篇沉浸流' : '切到小红书式瀑布流（先挑后看）'}
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-muted hover:text-ink hover:bg-subtle transition"
+            >
+              {layoutMode === 'grid' ? <Square className="w-4 h-4 text-brand" /> : <LayoutGrid className="w-4 h-4" />}
+            </button>
+            <button
               onClick={onRefresh}
               className="h-9 px-4 rounded-lg bg-brand text-white text-sm font-medium hover:opacity-90"
             >
               拉取今日论文流
             </button>
           </div>
+        ) : layoutMode === 'grid' ? (
+          <div
+            onScroll={(e) => {
+              const el = e.currentTarget
+              if (el.scrollTop + el.clientHeight >= el.scrollHeight - 280) onLoadMore()
+            }}
+            className="h-full overflow-y-auto px-3 sm:px-6 py-4 sm:py-6"
+          >
+            <div className="max-w-[1360px] mx-auto grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 pb-12">
+              {papers.map((p, i) => {
+                const thumbUrl = `/api/thumb/${encodeURIComponent(p.arxiv_id || '')}?pdf_url=${encodeURIComponent(p.pdf_url || '')}`
+                const isTop = Boolean(p.ccf_rank && (p.ccf_rank === 'CCF-A' || p.ccf_rank.includes('ICLR')))
+                return (
+                  <div
+                    key={`${p.arxiv_id}-${i}`}
+                    onClick={() => {
+                      setCurrentIdx(i)
+                      channelIdxRef.current[channel] = i
+                      setLayoutMode('immersive')
+                      try {
+                        localStorage.setItem('pw_feed_layout', 'immersive')
+                      } catch {}
+                    }}
+                    className="group rounded-2xl border border-line bg-surface ink-glass-card overflow-hidden flex flex-col cursor-pointer hover:border-brand/50 hover:shadow-md transition"
+                  >
+                    <div className="relative aspect-[3/4] bg-[var(--pdf-bg)] overflow-hidden flex items-center justify-center p-2.5">
+                      {thumbStatus[p.arxiv_id] === 'error' ? (
+                        <div className="w-full h-full rounded bg-surface border border-line/80 p-4 flex flex-col justify-between text-left">
+                          <div className="pt-6 space-y-2">
+                            <div className="text-[13px] font-bold text-ink ink-serif leading-snug line-clamp-4">
+                              {p.title_zh || p.title}
+                            </div>
+                            <div className="text-[11px] text-muted line-clamp-2">
+                              {p.organization || (p.authors || []).slice(0, 2).join(', ') || p.arxiv_id}
+                            </div>
+                          </div>
+                          <div className="text-[10.5px] font-mono text-muted/80 border-t border-line/60 pt-2 truncate">
+                            {p.venue || p.source || 'arXiv'} · {p.arxiv_id}
+                          </div>
+                        </div>
+                      ) : (
+                        <img
+                          src={thumbUrl}
+                          alt={p.title}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-contain rounded bg-white shadow-sm group-hover:scale-[1.02] transition-transform duration-300"
+                          onError={() => setThumbStatus((s) => ({ ...s, [p.arxiv_id]: 'error' }))}
+                        />
+                      )}
+                      <div className="absolute top-2.5 left-2.5 flex items-center gap-1">
+                        {isTop && (
+                          <span className="px-1.5 py-0.5 rounded bg-brand text-white text-[10px] font-semibold">
+                            {p.ccf_rank}
+                          </span>
+                        )}
+                        <span className="px-1.5 py-0.5 rounded bg-surface/90 backdrop-blur border border-line text-[10px] font-medium text-ink">
+                          {p.domain_tag || 'LLM前沿'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="p-3 flex-1 flex flex-col justify-between gap-2">
+                      <div>
+                        <h3 className="text-[13px] font-semibold text-ink ink-serif leading-snug line-clamp-2">
+                          {p.title_zh || p.title}
+                        </h3>
+                        {(p.highlight || p.problem) && (
+                          <p className="text-[11.5px] text-muted mt-1.5 line-clamp-2 leading-relaxed">
+                            {String(p.highlight || p.problem).replace(/\*\*/g, '')}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between pt-1.5 border-t border-line/60 text-[11px] text-muted">
+                        <span className="truncate">{p.venue || p.source || 'arXiv'}</span>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onBookmark(p)
+                          }}
+                          title="收藏至书架"
+                          className="p-1 rounded hover:bg-subtle hover:text-brand shrink-0"
+                        >
+                          <Bookmark className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
         ) : (
           [papers[currentIdx]].filter(Boolean).map((p) => {
             const idx = currentIdx
             const thumbUrl = `/api/thumb/${encodeURIComponent(p.arxiv_id || '')}?pdf_url=${encodeURIComponent(p.pdf_url || '')}`
             const isTop = Boolean(p.ccf_rank && (p.ccf_rank === 'CCF-A' || p.ccf_rank.includes('ICLR')))
-            const isDragging = dragState.idx === idx && Math.abs(dragState.dx) > 0
-            const tx = isDragging ? Math.max(-180, Math.min(dragState.dx, 180)) : 0
             const kws = p.keywords || []
             const anchors = p.key_points && p.key_points.length ? p.key_points : kws
 
             return (
               <div
                 key={`${p.arxiv_id}-${idx}`}
-                className={`h-full flex items-stretch p-4 md:p-6 ${
+                className={`h-full flex items-stretch p-2.5 sm:p-4 md:p-6 ${
                   navDir === 'up' ? 'feed-enter-up' : 'feed-enter-down'
                 }`}
               >
                 <article
                   onPointerDown={(e) => onPointerDown(e, idx)}
-                  style={{
-                    transform: tx ? `translate3d(${tx}px, 0, 0) rotate(${tx * 0.015}deg)` : undefined,
-                  }}
-                  className={`relative w-full max-w-[1360px] mx-auto h-full rounded-2xl border border-line bg-surface ink-glass overflow-hidden grid grid-cols-1 lg:grid-cols-2 transition-transform duration-200 select-none ${
-                    isDragging ? 'cursor-grabbing transition-none' : 'cursor-grab'
-                  }`}
+                  style={{ contain: 'layout style' }}
+                  className="relative w-full max-w-[1360px] mx-auto h-full rounded-2xl border border-line bg-surface ink-glass-card overflow-hidden grid grid-cols-1 lg:grid-cols-2"
                 >
-                  {tx > 40 && (
-                    <div className="absolute top-5 right-5 z-20 px-3 py-1 rounded-full bg-emerald text-white text-xs font-semibold">
-                      松开收藏至书架
-                    </div>
-                  )}
-                  {tx < -40 && (
-                    <div className="absolute top-5 left-5 z-20 px-3 py-1 rounded-full bg-ink/85 text-[var(--surface)] text-xs font-semibold">
-                      松开减少此类推荐
-                    </div>
-                  )}
                   {skipToast && (
-                    <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 px-3.5 py-1.5 rounded-full bg-ink/85 text-[var(--surface)] text-xs font-medium shadow-md pointer-events-none">
+                    <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-full bg-[#1f1a14] text-white text-xs font-medium shadow-lg pointer-events-none">
                       {skipToast}
                     </div>
                   )}
@@ -425,6 +562,7 @@ export default function FeedView({
                         src={thumbUrl}
                         alt={p.title}
                         loading={idx <= currentIdx + 2 ? 'eager' : 'lazy'}
+                        decoding="async"
                         draggable={false}
                         onLoad={() => setThumbStatus((s) => ({ ...s, [p.arxiv_id]: 'loaded' }))}
                         onError={() => setThumbStatus((s) => ({ ...s, [p.arxiv_id]: 'error' }))}
@@ -441,8 +579,9 @@ export default function FeedView({
                     )}
                   </div>
 
-                  {/* Right: Zero-Box-in-Box Editorial Dossier */}
-                  <div className="feed-info-scroll flex flex-col min-h-0 overflow-y-auto no-scrollbar px-7 py-7 md:px-10 md:py-8">
+                  {/* Right: Zero-Box-in-Box Editorial Dossier with Sticky Footer */}
+                  <div className="flex flex-col min-h-0 overflow-hidden">
+                    <div className="feed-info-scroll flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-4 pb-4 sm:px-7 sm:pt-6 md:px-10 md:pt-7">
                     {/* Quiet Metadata Line */}
                     <div className="flex items-center justify-between gap-3 mb-3">
                       <div className="flex items-center gap-2 flex-wrap text-xs">
@@ -551,13 +690,21 @@ export default function FeedView({
 
                         {/* Clean Swiss Typographic Specs — Zero Duplication */}
                         <div className="divide-y divide-line border-t border-line">
-                          <div className="grid grid-cols-[64px_1fr] gap-3 py-3.5 items-baseline">
+                          {p.background && (
+                            <div className="grid grid-cols-1 sm:grid-cols-[64px_1fr] gap-1 sm:gap-3 py-3 sm:py-3.5 items-baseline">
+                              <span className="text-xs font-semibold text-muted">00 背景</span>
+                              <p className="text-[14px] leading-7 text-prose">
+                                {renderRichText(p.background, kws)}
+                              </p>
+                            </div>
+                          )}
+                          <div className="grid grid-cols-1 sm:grid-cols-[64px_1fr] gap-1 sm:gap-3 py-3 sm:py-3.5 items-baseline">
                             <span className="text-xs font-semibold text-[var(--rose)]">01 问题</span>
                             <p className="text-[14px] leading-7 text-prose">
                               {renderRichText(p.problem, kws)}
                             </p>
                           </div>
-                          <div className="grid grid-cols-[64px_1fr] gap-3 py-3.5 items-baseline">
+                          <div className="grid grid-cols-1 sm:grid-cols-[64px_1fr] gap-1 sm:gap-3 py-3 sm:py-3.5 items-baseline">
                             <span className="text-xs font-semibold text-brand">02 方法</span>
                             {p.method_steps && p.method_steps.length > 0 ? (
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -574,7 +721,7 @@ export default function FeedView({
                               </p>
                             )}
                           </div>
-                          <div className="grid grid-cols-[64px_1fr] gap-3 py-3.5 items-baseline">
+                          <div className="grid grid-cols-1 sm:grid-cols-[64px_1fr] gap-1 sm:gap-3 py-3 sm:py-3.5 items-baseline">
                             <span className="text-xs font-semibold text-emerald">03 结论</span>
                             <p className="text-[14px] leading-7 text-prose">
                               {renderRichText(p.conclusion, kws)}
@@ -644,10 +791,60 @@ export default function FeedView({
                       </div>
                     )}
 
-                    {/* Clean Minimal Footer */}
-                    <div className="mt-6 pt-4 pb-[env(safe-area-inset-bottom)] border-t border-line flex items-center justify-between gap-3 shrink-0">
-                      <span className="hidden sm:inline text-xs text-muted">右滑收藏 · 左滑少推（零额度消耗）</span>
-                      <div className="flex items-center gap-2">
+                    </div>
+
+                    {/* Clean Sticky Editorial Footer (Always Visible Without Scrolling!) */}
+                    <div className="shrink-0 px-4 sm:px-7 md:px-10 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-line/80 bg-surface flex items-center justify-between gap-2">
+                      <div className="inline-flex items-center rounded-full border border-line/80 bg-subtle/40 p-0.5">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            scrollToSlide(idx - 1)
+                          }}
+                          disabled={idx === 0}
+                          className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-xs text-prose hover:bg-surface hover:text-ink disabled:opacity-30 transition"
+                          title="上一篇（快捷键 ↑）"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">上一篇</span>
+                        </button>
+                        <span className="w-px h-3.5 bg-line/80" />
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            scrollToSlide(idx + 1)
+                          }}
+                          className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-xs text-prose hover:bg-surface hover:text-ink transition"
+                          title="下一篇（快捷键 ↓）"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">下一篇</span>
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-1 sm:gap-1.5">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            boostPaper(p)
+                          }}
+                          title="多推这类论文（提高该领域权重）"
+                          className="h-8 px-2.5 rounded-full text-xs text-muted hover:text-brand hover:bg-[var(--brand-soft)] transition inline-flex items-center gap-1"
+                        >
+                          <ThumbsUp className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">多推</span>
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            skipPaper(p)
+                            scrollToSlide(idx + 1)
+                          }}
+                          title="减少此类推荐（快捷键 ←）"
+                          className="h-8 px-2.5 rounded-full text-xs text-muted hover:text-ink hover:bg-subtle transition inline-flex items-center gap-1"
+                        >
+                          <ThumbsDown className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">少推</span>
+                        </button>
                         {extractCodeUrl(p) && (
                           <a
                             href={extractCodeUrl(p)}
@@ -655,10 +852,10 @@ export default function FeedView({
                             rel="noreferrer"
                             onClick={(e) => e.stopPropagation()}
                             title="打开官方开源代码仓库"
-                            className="h-8 px-2.5 rounded-lg border border-line text-xs text-prose hover:bg-subtle hover:text-brand transition inline-flex items-center gap-1"
+                            className="h-8 px-2.5 rounded-full text-xs text-muted hover:text-brand hover:bg-subtle transition inline-flex items-center gap-1"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
-                            <span>Code</span>
+                            <span className="hidden sm:inline">Code</span>
                           </a>
                         )}
                         <button
@@ -680,18 +877,20 @@ export default function FeedView({
                               theme
                             )
                           }}
-                          className="h-8 px-2.5 rounded-lg border border-line text-xs text-prose hover:bg-subtle transition inline-flex items-center gap-1"
+                          title="生成分享图"
+                          className="h-8 px-2.5 rounded-full text-xs text-muted hover:text-ink hover:bg-subtle transition inline-flex items-center gap-1"
                         >
                           <Share2 className="w-3.5 h-3.5" />
-                          <span>分享</span>
+                          <span className="hidden sm:inline">分享</span>
                         </button>
+                        <span className="hidden sm:inline-block w-px h-4 bg-line/80 mx-1" />
                         <button
                           onClick={(e) => {
                             e.stopPropagation()
                             onBookmark(p)
                             scrollToSlide(idx + 1)
                           }}
-                          className="h-8 px-3 rounded-lg border border-line text-xs font-medium text-ink hover:bg-subtle transition inline-flex items-center gap-1"
+                          className="h-8 px-3 rounded-full bg-subtle/90 text-xs font-medium text-ink hover:bg-subtle transition inline-flex items-center gap-1"
                         >
                           <Bookmark className="w-3.5 h-3.5" />
                           <span>收藏</span>
@@ -701,7 +900,7 @@ export default function FeedView({
                             e.stopPropagation()
                             onDeepRead(p)
                           }}
-                          className="h-8 px-3.5 rounded-lg bg-brand text-white text-xs font-medium hover:opacity-90 transition"
+                          className="h-8 px-4 rounded-full bg-brand text-white text-xs font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition"
                         >
                           立即精读
                         </button>

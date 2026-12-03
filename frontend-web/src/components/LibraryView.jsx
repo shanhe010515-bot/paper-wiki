@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import { FileUp, RefreshCw, Search, Sparkles, Trash2 } from 'lucide-react'
+import { renderRichText } from '../lib/format'
 
 export default function LibraryView({
   tab,
@@ -19,6 +20,17 @@ export default function LibraryView({
   const [arxivInput, setArxivInput] = useState('')
   const [dragOver, setDragOver] = useState(false)
   const [reviewOffset, setReviewOffset] = useState(0)
+  const [savedCat, setSavedCat] = useState('全部')
+
+  const savedCategories = useMemo(() => {
+    const counts = new Map()
+    for (const p of savedPapers || []) {
+      const tag = (p.domain_tag || '').trim() || '未分类'
+      counts.set(tag, (counts.get(tag) || 0) + 1)
+    }
+    const entries = Array.from(counts.entries()).sort((a, b) => b[1] - a[1])
+    return [['全部', (savedPapers || []).length], ...entries]
+  }, [savedPapers])
 
   const reviewPool = useMemo(() => {
     const items = []
@@ -74,9 +86,11 @@ export default function LibraryView({
   const filteredCached = list.filter(
     (p) => !q || `${p.title || ''} ${p.one_liner || ''} ${p.recommended_topic || ''} ${p.paper_id || ''}`.toLowerCase().includes(q)
   )
-  const filteredSaved = savedPapers.filter(
-    (p) => !q || `${p.title || ''} ${p.title_zh || ''} ${p.domain_tag || ''} ${p.paper_id || ''}`.toLowerCase().includes(q)
-  )
+  const filteredSaved = savedPapers.filter((p) => {
+    const tag = (p.domain_tag || '').trim() || '未分类'
+    if (savedCat !== '全部' && tag !== savedCat) return false
+    return !q || `${p.title || ''} ${p.title_zh || ''} ${p.domain_tag || ''} ${p.paper_id || ''}`.toLowerCase().includes(q)
+  })
 
   return (
     <main className="flex-1 overflow-y-auto bg-canvas ink-canvas px-6 py-6 md:px-10 md:py-7">
@@ -90,7 +104,7 @@ export default function LibraryView({
           }}
           onDragLeave={() => setDragOver(false)}
           onDrop={handleDrop}
-          className={`flex items-center gap-2.5 px-3.5 py-2 rounded-xl border bg-surface ink-glass transition ${
+          className={`flex flex-wrap sm:flex-nowrap items-center gap-2 px-3.5 py-2 rounded-xl border bg-surface ink-glass transition ${
             dragOver ? 'border-dashed border-brand bg-[var(--brand-soft)]' : 'border-line focus-within:border-brand'
           }`}
         >
@@ -132,7 +146,7 @@ export default function LibraryView({
                 <span>今日回顾 · {reviewItem.topic}</span>
                 <span className="text-muted font-normal truncate">· {reviewItem.title}</span>
               </div>
-              <p className="text-[13.5px] text-ink leading-relaxed line-clamp-2">{reviewItem.insight}</p>
+              <p className="text-[13.5px] text-ink leading-relaxed line-clamp-2">{renderRichText(reviewItem.insight)}</p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               {reviewPool.length > 1 && (
@@ -160,13 +174,34 @@ export default function LibraryView({
         {/* Paper Sheet */}
         <div className="rounded-xl border border-line bg-surface ink-glass overflow-hidden">
           {tab === 'saved' ? (
-            filteredSaved.length === 0 ? (
-              <div className="py-16 text-center text-sm text-muted">
-                书架暂无内容。在发现流向右滑动即可收藏论文（零模型额度消耗）。
-              </div>
-            ) : (
-              <div className="divide-y divide-line">
-                {filteredSaved.map((p) => {
+            <>
+              {savedCategories.length > 1 && (
+                <div className="px-5 py-3 border-b border-line flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-subtle/30">
+                  {savedCategories.map(([cat, cnt]) => {
+                    const active = savedCat === cat
+                    return (
+                      <button
+                        key={cat}
+                        onClick={() => setSavedCat(cat)}
+                        className={`px-3 py-1 rounded-full text-xs whitespace-nowrap transition shrink-0 ${
+                          active
+                            ? 'bg-brand text-white font-semibold'
+                            : 'bg-surface border border-line text-prose hover:border-brand/50'
+                        }`}
+                      >
+                        {cat} <span className="opacity-75 font-mono text-[11px]">{cnt}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+              {filteredSaved.length === 0 ? (
+                <div className="py-16 text-center text-sm text-muted">
+                  当前分类暂无内容。在发现流点「收藏」即可加入想看书架（零模型额度消耗）。
+                </div>
+              ) : (
+                <div className="divide-y divide-line">
+                  {filteredSaved.map((p) => {
                   const isReady = p.read_status === 'ready' || p.read_status === 'ingested'
                   const isBusy = p.read_status === 'analyzing'
                   return (
@@ -179,7 +214,7 @@ export default function LibraryView({
                           {p.title_zh || p.title || p.paper_id}
                         </div>
                         <div className="text-xs text-muted mt-1 line-clamp-1">
-                          {p.highlight || p.title}
+                          {renderRichText(p.highlight || p.title)}
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
@@ -217,7 +252,8 @@ export default function LibraryView({
                   )
                 })}
               </div>
-            )
+              )}
+            </>
           ) : filteredCached.length === 0 ? (
             <div className="py-16 text-center text-sm text-muted">
               {tab === 'ingested'

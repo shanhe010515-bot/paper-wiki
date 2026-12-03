@@ -85,8 +85,13 @@ body[data-theme="ink"] .ink-canvas {
 }
 
 body[data-theme="ink"] .ink-glass {
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+/* Large animated/draggable cards avoid per-frame backdrop-filter GPU readback stalls */
+body[data-theme="ink"] .ink-glass-card {
+  background-color: rgba(251, 248, 241, 0.94);
 }
 
 body[data-theme="ink"] .ink-serif {
@@ -133,10 +138,14 @@ body[data-theme="ink"] .ink-serif {
   100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 .feed-enter-down {
-  animation: pwCardEnterDown 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: pwCardEnterDown 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+  contain: layout style;
 }
 .feed-enter-up {
-  animation: pwCardEnterUp 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: pwCardEnterUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+  contain: layout style;
 }
 
 /* Subtle shimmer skeleton */

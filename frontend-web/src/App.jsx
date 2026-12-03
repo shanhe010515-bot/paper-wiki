@@ -72,16 +72,36 @@ function readLocalFeedCache() {
   }
 }
 
-function writeLocalFeedCache(cacheObj) {
-  try {
-    const slim = {}
-    for (const [k, v] of Object.entries(cacheObj || {})) {
-      if (v && Array.isArray(v.papers) && v.papers.length > 0) {
-        slim[k] = { papers: v.papers.slice(0, 30), page: v.page || 2 }
+let _feedCacheTimer = null
+let _pendingFeedCache = null
+
+function flushLocalFeedCache() {
+  _feedCacheTimer = null
+  const cacheObj = _pendingFeedCache
+  _pendingFeedCache = null
+  if (!cacheObj) return
+  const doWrite = () => {
+    try {
+      const slim = {}
+      for (const [k, v] of Object.entries(cacheObj)) {
+        if (v && Array.isArray(v.papers) && v.papers.length > 0) {
+          slim[k] = { papers: v.papers.slice(0, 30), page: v.page || 2 }
+        }
       }
-    }
-    localStorage.setItem(FEED_CACHE_KEY, JSON.stringify(slim))
-  } catch {}
+      localStorage.setItem(FEED_CACHE_KEY, JSON.stringify(slim))
+    } catch {}
+  }
+  if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(doWrite, { timeout: 2000 })
+  } else {
+    doWrite()
+  }
+}
+
+function writeLocalFeedCache(cacheObj) {
+  _pendingFeedCache = cacheObj
+  if (_feedCacheTimer) clearTimeout(_feedCacheTimer)
+  _feedCacheTimer = setTimeout(flushLocalFeedCache, 1200)
 }
 
 export default function App() {
@@ -105,6 +125,7 @@ export default function App() {
   const [feedPage, setFeedPage] = useState(() => initialCache.current?.all?.page || 1)
   const [feedLoading, setFeedLoading] = useState(() => !(initialCache.current?.all?.papers?.length > 0))
   const enrichingRef = useRef(new Set())
+  const preloadedThumbsRef = useRef(new Set())
   const loadingMoreRef = useRef(false)
   const channelCacheRef = useRef(initialCache.current || {}) // channel -> { papers, page }
   const channelReqRef = useRef(0)
@@ -217,7 +238,7 @@ export default function App() {
       if (!hasLocal) await refreshFeedPool()
     } finally {
       if (activeChannelRef.current === 'all') setFeedLoading(false)
-      prefetchAllChannels()
+      setTimeout(() => prefetchAllChannels(), 3500)
     }
   }
 
@@ -311,12 +332,14 @@ export default function App() {
     for (let i = centerIdx; i <= Math.min(centerIdx + 2, list.length - 1); i++) {
       const p = list[i]
       if (!p) continue
-      // Pre-warm PDF Page-1 thumbnail for current + next 2 cards (zero LLM cost, instant swipe!)
-      if (p.arxiv_id) {
+      // Pre-warm PDF Page-1 thumbnail for current + next 2 cards (deduplicated, zero LLM cost)
+      if (p.arxiv_id && !preloadedThumbsRef.current.has(p.arxiv_id)) {
+        preloadedThumbsRef.current.add(p.arxiv_id)
         const pre = new Image()
+        pre.decoding = 'async'
         pre.src = `/api/thumb/${encodeURIComponent(p.arxiv_id)}?pdf_url=${encodeURIComponent(p.pdf_url || '')}`
       }
-      if (p.enriched || (p.highlight && p.method && p.example) || enrichingRef.current.has(p.arxiv_id)) continue
+      if ((p.highlight && p.method && p.example && p.background) || enrichingRef.current.has(p.arxiv_id)) continue
       enrichingRef.current.add(p.arxiv_id)
       fetch('/api/feed/enrich', {
         method: 'POST',
@@ -486,6 +509,43 @@ export default function App() {
     } catch (e) {
       setBanner({ type: 'error', text: '上传解析失败：' + e.message })
     }
+  }
+
+  async function reanalyzeCurrentPaper() {
+    if (!currentPaper?.paper_id || currentPaper.analyzing) return
+    const pid = currentPaper.paper_id
+    setCurrentPaper((cur) => (cur ? { ...cur, analyzing: true } : cur))
+    showToast('正在用最新三遍精读模板重新解析...')
+    try {
+      const res = await fetch('/api/analyze/arxiv', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          arxiv_input: pid,
+          pdf_url: currentPaper.pdf_url || '',
+          title_hint: currentPaper.title || '',
+          force_reanalyze: true,
+        }),
+      })
+      const d = await res.json()
+      if (!res.ok) throw new Error(d.detail || '重读失败')
+      setCurrentPaper((cur) => (cur && cur.paper_id === pid ? { ...d, analyzing: false } : cur))
+      refreshStatus()
+      showToast('已升级为最新三遍精读版本！')
+    } catch (e) {
+      setCurrentPaper((cur) => (cur && cur.paper_id === pid ? { ...cur, analyzing: false } : cur))
+      showToast('重读失败：' + e.message)
+    }
+  }
+
+  function copyBibtex() {
+    if (!currentPaper) return
+    const pid = String(currentPaper.paper_id || 'paper').replace(/[^a-zA-Z0-9._-]/g, '')
+    const authors = (currentPaper.authors || []).join(' and ') || 'Unknown'
+    const year = (currentPaper.published || '').slice(0, 4) || new Date().getFullYear()
+    const title = (currentPaper.title || pid).replace(/[{}]/g, '')
+    const bib = `@article{paperwiki_${pid.replace(/[^a-zA-Z0-9]/g, '_')},\n  title={${title}},\n  author={${authors}},\n  year={${year}},\n  eprint={${pid}},\n  archivePrefix={arXiv}\n}`
+    navigator.clipboard?.writeText(bib).then(() => showToast('已复制 BibTeX 引用')).catch(() => showToast('复制失败'))
   }
 
   async function ingestCurrent() {
@@ -766,6 +826,22 @@ export default function App() {
 
             {view === 'reader' && currentPaper && (
               <>
+                <button
+                  onClick={copyBibtex}
+                  title="一键复制标准 BibTeX 引用"
+                  className="h-8 px-2.5 rounded-lg border border-line text-xs text-prose hover:text-ink hover:bg-subtle inline-flex items-center gap-1"
+                >
+                  <span className="font-mono text-[11px]">BibTeX</span>
+                </button>
+                <button
+                  onClick={reanalyzeCurrentPaper}
+                  disabled={currentPaper.analyzing}
+                  title="用最新三遍精读模板重新解析这篇论文"
+                  className="h-8 px-2.5 rounded-lg border border-line text-xs text-prose hover:text-ink hover:bg-subtle disabled:opacity-50 inline-flex items-center gap-1"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${currentPaper.analyzing ? 'animate-spin text-brand' : ''}`} />
+                  <span>重读</span>
+                </button>
                 <button
                   onClick={playAudio}
                   disabled={audioBusy}

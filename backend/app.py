@@ -4,6 +4,7 @@ import asyncio
 import datetime as dt
 import hashlib
 import io
+import json
 import re
 import time
 import traceback
@@ -14,6 +15,7 @@ from typing import Any
 
 import yaml
 from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -51,6 +53,7 @@ from backend.wiki_intel import ask_whole_wiki, generate_weekly_digest, index_pap
 from backend.wiki_manager import VaultManager
 
 app = FastAPI(title="Paper Wiki", version="1.0.0")
+app.add_middleware(GZipMiddleware, minimum_size=500)
 vault = VaultManager(settings.vault_path)
 store = PaperStore(settings.vault_path)
 job_queue = ReadingJobQueue(vault=vault, store=store, max_concurrency=2)
@@ -158,6 +161,8 @@ class LoginRequest(BaseModel):
 _REACT_DIST = PROJECT_ROOT / "frontend-web" / "dist"
 if (_REACT_DIST / "assets").exists():
     app.mount("/assets", StaticFiles(directory=str(_REACT_DIST / "assets")), name="react-assets")
+if (PROJECT_ROOT / "frontend" / "vendor").exists():
+    app.mount("/vendor", StaticFiles(directory=str(PROJECT_ROOT / "frontend" / "vendor")), name="vendor-assets")
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -244,22 +249,25 @@ async def auth_login(req: LoginRequest, response: Response) -> dict[str, bool]:
 
 @app.get("/api/status")
 async def get_status() -> dict[str, Any]:
-    return {
-        "version": "1.0.0",
-        "vault_path": str(settings.vault_path),
-        "model": settings.openai_model,
-        "feed_model": settings.feed_model,
-        "embedding_model": settings.embedding_model,
-        "vision_enabled": settings.enable_vision,
-        "api_configured": bool(
-            settings.openai_api_key and not settings.openai_api_key.startswith("sk-replace")
-        ),
-        "topics": vault.list_existing_topics(),
-        "notes_count": len(vault.list_existing_notes()),
-        "cached_papers": vault.list_cached_papers(),
-        "domain_weights": store.get_domain_weights(),
-        "seen_count": len(store.get_seen_paper_ids()),
-    }
+    def _collect_status() -> dict[str, Any]:
+        return {
+            "version": "1.0.0",
+            "vault_path": str(settings.vault_path),
+            "model": settings.openai_model,
+            "feed_model": settings.feed_model,
+            "embedding_model": settings.embedding_model,
+            "vision_enabled": settings.enable_vision,
+            "api_configured": bool(
+                settings.openai_api_key and not settings.openai_api_key.startswith("sk-replace")
+            ),
+            "topics": vault.list_existing_topics(),
+            "notes_count": len(vault.list_existing_notes()),
+            "cached_papers": vault.list_cached_papers(),
+            "domain_weights": store.get_domain_weights(),
+            "seen_count": len(store.get_seen_paper_ids()),
+        }
+
+    return await asyncio.to_thread(_collect_status)
 
 
 @app.get("/api/papers/{paper_id}")
@@ -285,7 +293,7 @@ async def get_instant_pdf(paper_id: str, pdf_url: str = "") -> FileResponse:
                 resp.raise_for_status()
                 if not resp.content.startswith(b"%PDF"):
                     raise HTTPException(status_code=400, detail="Not a direct PDF")
-                dest_pdf.write_bytes(resp.content)
+                await asyncio.to_thread(dest_pdf.write_bytes, resp.content)
         else:
             raise HTTPException(status_code=404, detail="PDF not found")
     return FileResponse(dest_pdf, media_type="application/pdf")
@@ -327,9 +335,10 @@ async def analyze_from_arxiv(req: AnalyzeArxivRequest) -> dict[str, Any]:
                     resp.raise_for_status()
                     if not resp.content.startswith(b"%PDF"):
                         raise ValueError("该顶会链接未返回直接 PDF 文件，请手动下载 PDF 后点「上传 PDF」精读。")
-                    dest_pdf.write_bytes(resp.content)
+                    await asyncio.to_thread(dest_pdf.write_bytes, resp.content)
 
-        parsed = parse_pdf_file(
+        parsed = await asyncio.to_thread(
+            parse_pdf_file,
             pdf_path=dest_pdf,
             vault_path=settings.vault_path,
             paper_id=paper_key,
@@ -382,10 +391,11 @@ async def analyze_from_upload(file: UploadFile = File(...)) -> dict[str, Any]:
 
     stem = re.sub(r"[^a-zA-Z0-9._-]+", "-", Path(file.filename).stem).strip("-")[:60] or "local-paper"
     dest_pdf = vault.pdfs_dir / f"{stem}.pdf"
-    dest_pdf.write_bytes(raw_bytes)
+    await asyncio.to_thread(dest_pdf.write_bytes, raw_bytes)
 
     try:
-        parsed = parse_pdf_file(
+        parsed = await asyncio.to_thread(
+            parse_pdf_file,
             pdf_path=dest_pdf,
             vault_path=settings.vault_path,
             paper_id=stem,
@@ -457,7 +467,7 @@ async def ingest_to_wiki(req: IngestRequest) -> dict[str, Any]:
             paper_data["analysis"]["related_vault_notes"] = existing_rel[:5]
 
         # 2. Write note & update topic wiki + git snapshot
-        result = vault.ingest_paper_to_vault(paper_data, qa_highlights=req.qa_highlights)
+        result = await asyncio.to_thread(vault.ingest_paper_to_vault, paper_data, qa_highlights=req.qa_highlights)
 
         # 3. Persist final note_stem in vector index & record preference boost
         await index_paper_and_find_related(paper_data, result["note_stem"], store)
@@ -515,7 +525,8 @@ async def reanalyze_cached_paper(paper_id: str) -> dict[str, Any]:
     if not pdf_path.exists():
         raise HTTPException(status_code=404, detail="原 PDF 文件不存在")
     try:
-        parsed = parse_pdf_file(
+        parsed = await asyncio.to_thread(
+            parse_pdf_file,
             pdf_path=pdf_path,
             vault_path=settings.vault_path,
             paper_id=paper_id,
@@ -558,7 +569,7 @@ async def fetch_radar(mode: str = "all") -> dict[str, Any]:
 
 @app.get("/api/feed/latest")
 async def get_latest_feed() -> dict[str, Any]:
-    data = load_latest_feed(settings.vault_path)
+    data = await asyncio.to_thread(load_latest_feed, settings.vault_path)
     if data and data.get("papers"):
         asyncio.create_task(prewarm_thumbnails(data["papers"], settings.vault_path, count=6))
         return data
@@ -677,6 +688,26 @@ async def load_more_feed(req: FeedMoreRequest) -> dict[str, Any]:
             exclude_ids=excluded,
             channel=req.channel,
         )
+        if not papers and req.channel != "all":
+            # Fallback to local feed pool when external API returns empty (e.g. arXiv rate limit)
+            local = await asyncio.to_thread(load_latest_feed, settings.vault_path)
+            pool = [p for p in (local or {}).get("papers", []) if p.get("arxiv_id") not in excluded]
+            kw_map = {
+                "security": ("安全", "security", "attack", "defense", "jailbreak", "safety", "poison", "backdoor", "alignment"),
+                "agent": ("agent", "智能体", "tool", "mcp", "planning", "workflow", "multi-agent"),
+                "llm": ("llm", "大模型", "transformer", "reasoning", "moe", "pretrain", "rlhf"),
+                "top": ("ccf-a", "neurips", "iclr", "icml", "acl", "cvpr", "aaai"),
+                "code": ("github.com", "code", "开源"),
+            }
+            kws = kw_map.get(req.channel, ())
+            if kws:
+                matched = [
+                    p for p in pool
+                    if any(k in f"{p.get('domain_tag','')} {p.get('ccf_rank','')} {p.get('venue','')} {p.get('title','')} {p.get('title_zh','')} {p.get('github_url','')}".lower() for k in kws)
+                ]
+                papers = matched[:12] if matched else pool[:8]
+            else:
+                papers = pool[:8]
         if papers:
             if req.page == 1 and not req.exclude_ids and req.channel != "all":
                 _save_channel_cache(req.channel, papers)
@@ -726,29 +757,32 @@ async def enqueue_reading_job(req: EnqueueJobRequest) -> dict[str, Any]:
 
 @app.get("/api/saved")
 async def get_saved_papers() -> dict[str, Any]:
-    saved = store.list_saved_papers()
-    jobs_by_pid = {j["paper_id"]: j for j in store.list_jobs(limit=50)}
-    for item in saved:
-        pid = item["paper_id"]
-        cached = vault.load_analysis_cache(pid)
-        job = jobs_by_pid.get(pid)
-        if cached:
-            item["read_status"] = "ingested" if cached.get("ingested") else "ready"
-            item["progress"] = 100
-            item["stage"] = "已入库 Obsidian" if cached.get("ingested") else "精读已就绪"
-        elif job and job.get("status") in ("queued", "running"):
-            item["read_status"] = "analyzing"
-            item["progress"] = job.get("progress", 20)
-            item["stage"] = job.get("stage", "解析中...")
-        elif job and job.get("status") == "failed":
-            item["read_status"] = "failed"
-            item["progress"] = 0
-            item["stage"] = job.get("error") or "上次解析失败"
-        else:
-            item["read_status"] = "saved"
-            item["progress"] = 0
-            item["stage"] = "待精读（未分析）"
-    return {"count": len(saved), "papers": saved}
+    def _collect_saved() -> dict[str, Any]:
+        saved = store.list_saved_papers()
+        jobs_by_pid = {j["paper_id"]: j for j in store.list_jobs(limit=50)}
+        for item in saved:
+            pid = item["paper_id"]
+            cached = vault.load_analysis_cache(pid)
+            job = jobs_by_pid.get(pid)
+            if cached:
+                item["read_status"] = "ingested" if cached.get("ingested") else "ready"
+                item["progress"] = 100
+                item["stage"] = "已入库 Obsidian" if cached.get("ingested") else "精读已就绪"
+            elif job and job.get("status") in ("queued", "running"):
+                item["read_status"] = "analyzing"
+                item["progress"] = job.get("progress", 20)
+                item["stage"] = job.get("stage", "解析中...")
+            elif job and job.get("status") == "failed":
+                item["read_status"] = "failed"
+                item["progress"] = 0
+                item["stage"] = job.get("error") or "上次解析失败"
+            else:
+                item["read_status"] = "saved"
+                item["progress"] = 0
+                item["stage"] = "待精读（未分析）"
+        return {"count": len(saved), "papers": saved}
+
+    return await asyncio.to_thread(_collect_saved)
 
 
 @app.post("/api/saved")
@@ -1208,7 +1242,7 @@ async def update_user_settings(req: SettingsUpdateRequest) -> dict[str, Any]:
 @app.on_event("startup")
 async def _startup_tasks() -> None:
     # Only clean expired temp thumbnails on startup; zero idle LLM API spend!
-    store.cleanup_old_temp_thumbs(max_age_days=7)
+    await asyncio.to_thread(store.cleanup_old_temp_thumbs, 7)
 
 
 if __name__ == "__main__":

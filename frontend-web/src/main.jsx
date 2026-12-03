@@ -5,8 +5,7 @@ import ErrorBoundary from './components/ErrorBoundary.jsx'
 import './index.css'
 
 if (window.pdfjsLib) {
-  window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.js'
 }
 if (window.mermaid) {
   window.mermaid.initialize({ startOnLoad: false, theme: 'neutral', securityLevel: 'loose' })

@@ -36,22 +36,27 @@ def extract_json_object(raw_text: str) -> dict[str, Any]:
 
 
 class LLMClient:
-    def _client(self, session_id: str = "paper-wiki-default") -> AsyncOpenAI:
+    def __init__(self) -> None:
+        self._shared_client: AsyncOpenAI | None = None
+        self._shared_client_key: tuple[str, str] | None = None
+
+    def _client(self, session_id: str = "paper-wiki-default") -> tuple[AsyncOpenAI, dict[str, str]]:
         if not settings.openai_api_key or settings.openai_api_key.startswith("sk-replace"):
             raise RuntimeError(
                 "尚未配置 OPENAI_API_KEY。请检查 .env 并填入你的 OpenAI 兼容接口地址与密钥。"
             )
         safe_session = re.sub(r"[^a-zA-Z0-9._-]+", "-", session_id).strip("-") or "paper-wiki-session"
-        return AsyncOpenAI(
-            api_key=settings.openai_api_key,
-            base_url=settings.openai_base_url,
-            timeout=180.0,
-            max_retries=2,
-            default_headers={
-                "User-Agent": "PaperWikiMVP/1.0",
-                "x-opencode-session": safe_session,
-            },
-        )
+        key = (settings.openai_api_key, settings.openai_base_url)
+        if self._shared_client is None or self._shared_client_key != key:
+            self._shared_client = AsyncOpenAI(
+                api_key=settings.openai_api_key,
+                base_url=settings.openai_base_url,
+                timeout=180.0,
+                max_retries=2,
+                default_headers={"User-Agent": "PaperWikiMVP/1.0"},
+            )
+            self._shared_client_key = key
+        return self._shared_client, {"x-opencode-session": safe_session}
 
     async def _stream_completion(
         self,
@@ -60,6 +65,7 @@ class LLMClient:
         messages: list[dict[str, Any]],
         temperature: float,
         reasoning_effort: str | None = None,
+        extra_headers: dict[str, str] | None = None,
     ) -> str:
         """Use SSE streaming internally with model fallback chain and exponential backoff retry."""
         candidates = list(dict.fromkeys([m for m in [model, settings.feed_model, "beam-contributor"] if m]))
@@ -72,6 +78,8 @@ class LLMClient:
                     "temperature": temperature,
                     "stream": True,
                 }
+                if extra_headers:
+                    kwargs["extra_headers"] = extra_headers
                 if reasoning_effort:
                     kwargs["reasoning_effort"] = reasoning_effort
                 try:
@@ -114,7 +122,7 @@ class LLMClient:
         reasoning_effort: str | None = None,
         model_override: str | None = None,
     ) -> str:
-        client = self._client(session_id=session_id)
+        client, extra_headers = self._client(session_id=session_id)
         target_model = model_override or settings.openai_model
         use_vision = bool(settings.enable_vision and image_paths and not model_override)
 
@@ -122,10 +130,11 @@ class LLMClient:
             content: list[dict[str, Any]] = [{"type": "text", "text": user_text}]
             for img in image_paths[:4]:
                 if img.exists():
+                    data_url = await asyncio.to_thread(_encode_image_data_url, img)
                     content.append(
                         {
                             "type": "image_url",
-                            "image_url": {"url": _encode_image_data_url(img)},
+                            "image_url": {"url": data_url},
                         }
                     )
             try:
@@ -138,6 +147,7 @@ class LLMClient:
                     ],
                     temperature=temperature,
                     reasoning_effort=reasoning_effort,
+                    extra_headers=extra_headers,
                 )
             except Exception as exc:
                 err_msg = str(exc).lower()
@@ -159,6 +169,7 @@ class LLMClient:
                 ],
                 temperature=temperature,
                 reasoning_effort=reasoning_effort,
+                extra_headers=extra_headers,
             )
         except Exception:
             # If fast feed model fails or is unavailable, gracefully fall back to primary model
@@ -172,6 +183,7 @@ class LLMClient:
                     ],
                     temperature=temperature,
                     reasoning_effort=reasoning_effort,
+                    extra_headers=extra_headers,
                 )
             raise
 
@@ -180,10 +192,11 @@ class LLMClient:
         if not text.strip():
             return []
         try:
-            client = self._client(session_id="paper-wiki-embed")
+            client, extra_headers = self._client(session_id="paper-wiki-embed")
             resp = await client.embeddings.create(
                 model=settings.embedding_model,
                 input=text[:6000],
+                extra_headers=extra_headers,
             )
             return list(resp.data[0].embedding)
         except Exception:

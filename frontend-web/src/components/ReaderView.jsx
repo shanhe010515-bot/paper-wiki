@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, List, Minus, Plus, Send, Sparkles } from 'lucide-react'
 import { renderRichText } from '../lib/format'
 
-function PdfScrollPage({ pdfDoc, pageNumber, scale, defaultSize, registerRef }) {
+const PdfScrollPage = React.memo(function PdfScrollPage({ pdfDoc, pageNumber, scale, defaultSize, registerRef }) {
   const wrapRef = useRef(null)
   const canvasRef = useRef(null)
   const textLayerRef = useRef(null)
@@ -85,14 +85,14 @@ function PdfScrollPage({ pdfDoc, pageNumber, scale, defaultSize, registerRef }) 
     <div
       ref={wrapRef}
       data-page={pageNumber}
-      style={{ width: `${Math.round(dims.w)}px`, minHeight: `${Math.round(dims.h)}px` }}
+      style={{ width: `${Math.round(dims.w)}px`, minHeight: `${Math.round(dims.h)}px`, contain: 'layout style paint' }}
       className="relative bg-white rounded-md shadow-[0_8px_28px_rgba(0,0,0,0.09)] overflow-hidden shrink-0"
     >
       <canvas ref={canvasRef} className="block" />
       <div ref={textLayerRef} className="pdf-text-layer" />
     </div>
   )
-}
+})
 
 export default function ReaderView({
   paper,
@@ -109,7 +109,7 @@ export default function ReaderView({
   const [pageNum, setPageNum] = useState(1)
   const [numPages, setNumPages] = useState(1)
   const [scale, setScale] = useState(1.2)
-  const [useFallback, setUseFallback] = useState(false)
+  const [useFallback, setUseFallback] = useState(true) // Default to ultra-smooth native browser PDF viewer
   const [outlineOpen, setOutlineOpen] = useState(false)
   const [outlineItems, setOutlineItems] = useState([])
   const [selectedText, setSelectedText] = useState('')
@@ -121,6 +121,39 @@ export default function ReaderView({
   const [qaInput, setQaInput] = useState('')
   const [qaBusy, setQaBusy] = useState(false)
   const [mermaidSvg, setMermaidSvg] = useState('')
+  const [prereqBox, setPrereqBox] = useState({}) // term -> { loading, text, url, source }
+
+  async function explainPrereq(term) {
+    if (!term) return
+    if (prereqBox[term] && !prereqBox[term].loading) {
+      setPrereqBox((prev) => {
+        const next = { ...prev }
+        delete next[term]
+        return next
+      })
+      return
+    }
+    setPrereqBox((prev) => ({ ...prev, [term]: { loading: true, text: '正在结合本文上下文解释...' } }))
+    try {
+      const res = await fetch('/api/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          paper_id: paper?.paper_id,
+          question: `请用2句大白话中文讲透「${term}」在AI/本论文里是什么意思，以及为什么读这篇论文前需要先懂它。`,
+          current_page: pageNum,
+        }),
+      })
+      const d = await res.json()
+      if (!res.ok) throw new Error(d.detail || '解释失败')
+      setPrereqBox((prev) => ({
+        ...prev,
+        [term]: { loading: false, text: d.answer || '暂无解释' },
+      }))
+    } catch (e) {
+      setPrereqBox((prev) => ({ ...prev, [term]: { loading: false, text: '解释失败：' + e.message } }))
+    }
+  }
 
   const [pageSize, setPageSize] = useState({ w: 612, h: 792 })
   const splitRef = useRef(null)
@@ -129,6 +162,7 @@ export default function ReaderView({
   const tabScrollRef = useRef({})
   const pageRefs = useRef({})
   const qaEndRef = useRef(null)
+  const scrollRafRef = useRef(0)
 
   function switchTab(nextTab) {
     if (rightScrollRef.current) {
@@ -187,12 +221,10 @@ export default function ReaderView({
   }, [paper?.paper_id])
 
   async function loadPdf(url) {
-    if (!window.pdfjsLib || !url) {
-      setUseFallback(true)
+    if (useFallback || !window.pdfjsLib || !url) {
       return
     }
     try {
-      setUseFallback(false)
       const doc = await window.pdfjsLib.getDocument(url).promise
       setPdfDoc(doc)
       setNumPages(doc.numPages)
@@ -224,22 +256,34 @@ export default function ReaderView({
     return () => document.removeEventListener('selectionchange', onSel)
   }, [])
 
-  function handleStageScroll() {
-    const stage = stageRef.current
-    if (!stage) return
-    const mid = stage.getBoundingClientRect().top + stage.clientHeight * 0.35
-    let best = pageNum
-    let bestDist = Infinity
-    for (const [k, el] of Object.entries(pageRefs.current)) {
-      if (!el) continue
-      const r = el.getBoundingClientRect()
-      const dist = Math.abs((r.top + r.bottom) / 2 - mid)
-      if (dist < bestDist) {
-        bestDist = dist
-        best = Number(k)
-      }
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current)
     }
-    if (best !== pageNum) setPageNum(best)
+  }, [])
+
+  function handleStageScroll() {
+    if (scrollRafRef.current) return
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = 0
+      const stage = stageRef.current
+      if (!stage) return
+      const mid = stage.getBoundingClientRect().top + stage.clientHeight * 0.35
+      let best = null
+      let bestDist = Infinity
+      for (const [k, el] of Object.entries(pageRefs.current)) {
+        if (!el) continue
+        const r = el.getBoundingClientRect()
+        const dist = Math.abs((r.top + r.bottom) / 2 - mid)
+        if (dist < bestDist) {
+          bestDist = dist
+          best = Number(k)
+        }
+      }
+      if (best !== null) {
+        setPageNum((prev) => (best !== prev ? best : prev))
+      }
+    })
   }
 
   function jumpToPage(p, label = '') {
@@ -294,6 +338,44 @@ export default function ReaderView({
     }
   }
 
+  async function handleClipboardAction(mode) {
+    try {
+      const txt = (await navigator.clipboard.readText()).trim()
+      if (!txt || txt.length < 2) {
+        onShowToast('请先在左侧 PDF 中选中文字并按 Ctrl+C 复制')
+        return
+      }
+      if (mode === 'excerpt') {
+        const next = `${noteText ? noteText + '\n\n' : ''}> ${txt}`
+        setNoteText(next)
+        await saveNote(next)
+        onShowToast('已摘录至「我的批注」并保存')
+        return
+      }
+      const label = mode === 'translate' ? '精准翻译' : '通俗解释'
+      setTab('qa')
+      const qLabel = `[${label}] ${txt.slice(0, 160)}${txt.length > 160 ? '...' : ''}`
+      setQaHistory((prev) => [...prev, { q: qLabel, a: `正在结合论文上下文生成${label}...` }])
+      const res = await fetch('/api/selection/explain', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          paper_id: paper.paper_id,
+          selected_text: txt,
+          mode,
+          current_page: pageNum,
+        }),
+      })
+      const d = await res.json()
+      if (!res.ok) throw new Error(d.detail || '解释失败')
+      setQaHistory((prev) =>
+        prev.map((item, idx) => (idx === prev.length - 1 ? { ...item, a: d.answer || '' } : item))
+      )
+    } catch {
+      onShowToast('请先选中文字按 Ctrl+C 复制（并允许浏览器读取剪贴板）')
+    }
+  }
+
   async function handleSelectionAction(mode) {
     const txt = selectedText.trim()
     setSelectedText('')
@@ -341,7 +423,7 @@ export default function ReaderView({
       '请结合本页原文，用通俗直白的中文拆解这一页出现的关键图表（Figure/Table）或核心数学公式：每个符号/坐标轴代表什么、图表的核心结论是什么、以及它如何支撑本文方法。'
     setQaHistory((prev) => [...prev, { q: `(p.${pageNum}) 讲透当前页图表/公式`, a: `正在拆解第 ${pageNum} 页的图表与公式...` }])
     try {
-      const res = await fetch('/api/qa', {
+      const res = await fetch('/api/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -365,15 +447,14 @@ export default function ReaderView({
     }
   }
 
-  async function handleAsk(e) {
-    e.preventDefault()
-    const q = qaInput.trim()
+  async function sendQaPrompt(qText) {
+    const q = String(qText || '').trim()
     if (!q || qaBusy) return
     setQaInput('')
     setQaBusy(true)
     setQaHistory((prev) => [...prev, { q: `(p.${pageNum}) ${q}`, a: '思考中...' }])
     try {
-      const res = await fetch('/api/qa', {
+      const res = await fetch('/api/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -395,6 +476,11 @@ export default function ReaderView({
       setQaBusy(false)
       setTimeout(() => qaEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 50)
     }
+  }
+
+  async function handleAsk(e) {
+    e.preventDefault()
+    await sendQaPrompt(qaInput)
   }
 
   async function handleDeepDive(idx, step) {
@@ -424,13 +510,21 @@ export default function ReaderView({
 
   function startResize(e) {
     e.preventDefault()
+    let rafId = 0
+    let lastClientX = e.clientX
     const onMove = (ev) => {
-      if (!splitRef.current) return
-      const rect = splitRef.current.getBoundingClientRect()
-      const pct = Math.max(28, Math.min(72, ((ev.clientX - rect.left) / rect.width) * 100))
-      setSplitPct(pct)
+      lastClientX = ev.clientX
+      if (rafId) return
+      rafId = requestAnimationFrame(() => {
+        rafId = 0
+        if (!splitRef.current) return
+        const rect = splitRef.current.getBoundingClientRect()
+        const pct = Math.max(28, Math.min(72, ((lastClientX - rect.left) / rect.width) * 100))
+        setSplitPct(pct)
+      })
     }
     const onUp = () => {
+      if (rafId) cancelAnimationFrame(rafId)
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
     }
@@ -480,12 +574,16 @@ export default function ReaderView({
         <div
           ref={stageRef}
           onScroll={handleStageScroll}
-          className="flex-1 overflow-auto flex flex-col items-center gap-4 p-6 pb-24"
+          className={
+            useFallback
+              ? 'flex-1 overflow-hidden flex'
+              : 'flex-1 overflow-auto flex flex-col items-center gap-4 p-6 pb-24'
+          }
         >
           {useFallback ? (
             <iframe
               src={`${paper.pdf_url}#page=${pageNum}`}
-              className="w-full h-full rounded-md bg-white border-0"
+              className="w-full h-full bg-white border-0"
               title="PDF"
             />
           ) : (
@@ -522,9 +620,52 @@ export default function ReaderView({
           </div>
         )}
 
-        {/* Unintrusive Bottom Pill Bar (Contextual Selection Actions Appear Here!) */}
-        {!useFallback && (
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-2.5 py-1 rounded-full border border-line bg-surface/95 backdrop-blur shadow-lg text-xs">
+        {/* Unintrusive Bottom Pill Bar (Native Smooth PDF + Clipboard AI / Optional PDF.js) */}
+        {useFallback ? (
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-2.5 py-1 rounded-full border border-line bg-surface/95 backdrop-blur shadow-lg text-xs whitespace-nowrap">
+            <button
+              onClick={() => handleClipboardAction('translate')}
+              title="在 PDF 中 Ctrl+C 复制句子后，点此一键精准翻译"
+              className="h-7 px-2.5 rounded-full text-brand font-medium hover:bg-[var(--brand-soft)] whitespace-nowrap"
+            >
+              翻译复制
+            </button>
+            <button
+              onClick={() => handleClipboardAction('explain')}
+              title="在 PDF 中 Ctrl+C 复制句子后，点此一键通俗解释"
+              className="h-7 px-2.5 rounded-full text-brand font-medium hover:bg-[var(--brand-soft)] whitespace-nowrap"
+            >
+              解释复制
+            </button>
+            <button
+              onClick={() => handleClipboardAction('excerpt')}
+              title="在 PDF 中 Ctrl+C 复制句子后，点此摘录到我的批注"
+              className="h-7 px-2.5 rounded-full text-emerald font-medium hover:bg-[var(--emerald-soft)] whitespace-nowrap"
+            >
+              摘录
+            </button>
+            <span className="w-px h-3.5 bg-line mx-0.5" />
+            <button
+              onClick={handleExplainCurrentPage}
+              disabled={qaBusy}
+              className="h-7 px-2.5 rounded-full flex items-center gap-1 hover:bg-[var(--brand-soft)] text-prose font-medium disabled:opacity-50 whitespace-nowrap"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-brand" />
+              <span>讲透本页</span>
+            </button>
+            <span className="w-px h-3.5 bg-line mx-0.5" />
+            <button
+              onClick={() => {
+                setUseFallback(false)
+                setTimeout(() => loadPdf(paper.pdf_url), 50)
+              }}
+              className="h-7 px-2 rounded-full text-muted hover:text-ink hover:bg-subtle whitespace-nowrap"
+            >
+              划词模式
+            </button>
+          </div>
+        ) : (
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-2.5 py-1 rounded-full border border-line bg-surface/95 backdrop-blur shadow-lg text-xs whitespace-nowrap">
             <button onClick={() => jumpToPage(pageNum - 1)} className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-subtle">
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
@@ -601,11 +742,11 @@ export default function ReaderView({
       <section className={`${mobilePane === 'notes' ? 'flex' : 'hidden'} md:flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden bg-surface ink-glass`}>
         <nav className="flex items-center gap-1 px-6 pt-2 border-b border-line shrink-0 overflow-x-auto no-scrollbar">
           {[
-            ['overview', '总览与案例'],
-            ['method', '方法详拆'],
-            ['eval', '实验与评估'],
-            ['notes', '我的批注'],
-            ['qa', 'AI 追问'],
+            ['overview', '① 鸟瞰速懂'],
+            ['method', '② 方法与复现'],
+            ['eval', '③ 实验与挑刺'],
+            ['notes', '④ 我的批注'],
+            ['qa', '⑤ AI 追问'],
           ].map(([k, label]) => (
             <button
               key={k}
@@ -646,6 +787,116 @@ export default function ReaderView({
                     {renderRichText(a.one_liner)}
                   </div>
                 )}
+
+                {/* 4 Cognitive Bridges: Plain Scenario · Prerequisites · Aha Moment · Old vs New */}
+                {a.plain_scenario && (
+                  <div className="rounded-xl bg-subtle/60 border border-line px-4 py-3.5 space-y-1">
+                    <div className="text-xs font-semibold text-brand">大白话场景：它到底在解决什么事？</div>
+                    <p className="text-[14px] leading-7 text-prose">{renderRichText(a.plain_scenario)}</p>
+                  </div>
+                )}
+
+                {Array.isArray(a.prerequisites) && a.prerequisites.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="text-xs font-semibold text-muted">读前先懂这几个前置概念</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {a.prerequisites.slice(0, 4).map((pr, pi) => {
+                        if (typeof pr === 'string') {
+                          const info = prereqBox[pr]
+                          return (
+                            <button
+                              key={pi}
+                              type="button"
+                              onClick={() => explainPrereq(pr)}
+                              className={`text-left rounded-lg border px-3 py-2 text-xs leading-5 transition ${
+                                info
+                                  ? 'border-brand/50 bg-[var(--brand-soft)]/50'
+                                  : 'border-line bg-surface hover:border-brand/50'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-semibold text-ink">{pr}</span>
+                                <span className="text-[10.5px] text-brand shrink-0">{info ? '收起' : '点我秒懂'}</span>
+                              </div>
+                              {info && <div className="mt-1.5 text-prose leading-5">{info.text}</div>}
+                            </button>
+                          )
+                        }
+                        const term = pr?.term || pr?.name || ''
+                        const exp = pr?.explain || pr?.desc || pr?.description || ''
+                        if (!term && !exp) return null
+                        return (
+                          <div key={pi} className="rounded-lg border border-line bg-surface px-3 py-2 text-xs leading-5">
+                            {term && <span className="font-semibold text-ink mr-1.5">{term}{exp ? '：' : ''}</span>}
+                            {exp && <span className="text-prose">{exp}</span>}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {a.aha_moment && (
+                  <div className="rounded-xl border border-brand/25 bg-[var(--brand-soft)] px-4 py-3 space-y-1">
+                    <div className="text-xs font-semibold text-brand">核心灵感（Aha Moment）</div>
+                    <p className="text-[13.5px] leading-6 text-ink">{renderRichText(a.aha_moment)}</p>
+                  </div>
+                )}
+
+                {a.old_vs_new && (a.old_vs_new.old_way || a.old_vs_new.new_way) && (
+                  <div className="rounded-xl border border-line overflow-hidden divide-y divide-line text-[13px]">
+                    {a.old_vs_new.old_way && (
+                      <div className="grid grid-cols-[76px_1fr] gap-3 px-4 py-2.5 bg-subtle/30">
+                        <span className="font-semibold text-muted">旧做法</span>
+                        <span className="text-prose leading-6">{renderRichText(a.old_vs_new.old_way)}</span>
+                      </div>
+                    )}
+                    {a.old_vs_new.bottleneck && (
+                      <div className="grid grid-cols-[76px_1fr] gap-3 px-4 py-2.5">
+                        <span className="font-semibold text-[var(--rose)]">卡死在哪</span>
+                        <span className="text-prose leading-6">{renderRichText(a.old_vs_new.bottleneck)}</span>
+                      </div>
+                    )}
+                    {a.old_vs_new.new_way && (
+                      <div className="grid grid-cols-[76px_1fr] gap-3 px-4 py-2.5 bg-[var(--emerald-soft)]/40">
+                        <span className="font-semibold text-emerald">本文破局</span>
+                        <span className="text-ink font-medium leading-6">{renderRichText(a.old_vs_new.new_way)}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {a.paper_impact && (
+                  <div className="rounded-xl border border-emerald/25 bg-[var(--emerald-soft)]/35 px-4 py-3.5 space-y-1">
+                    <div className="text-xs font-semibold text-emerald">论文特点与它真正帮助了什么</div>
+                    <p className="text-[13.5px] leading-6 text-ink">{renderRichText(a.paper_impact)}</p>
+                  </div>
+                )}
+
+                {(Array.isArray(a.strengths) && a.strengths.length > 0) || (Array.isArray(a.limitations) && a.limitations.length > 0) ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {Array.isArray(a.strengths) && a.strengths.length > 0 && (
+                      <div className="rounded-xl border border-emerald/25 bg-surface px-4 py-3 space-y-1.5">
+                        <div className="text-xs font-semibold text-emerald">核心优点</div>
+                        <ul className="space-y-1 text-xs leading-5 text-prose list-disc pl-4">
+                          {a.strengths.map((s, i) => (
+                            <li key={i}>{renderRichText(s)}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {Array.isArray(a.limitations) && a.limitations.length > 0 && (
+                      <div className="rounded-xl border border-[var(--rose)]/25 bg-surface px-4 py-3 space-y-1.5">
+                        <div className="text-xs font-semibold text-[var(--rose)]">局限与审稿人挑刺</div>
+                        <ul className="space-y-1 text-xs leading-5 text-prose list-disc pl-4">
+                          {a.limitations.map((l, i) => (
+                            <li key={i}>{renderRichText(l)}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                ) : null}
 
                 {a.concrete_walkthrough?.scenario && (
                   <div className="pt-5 border-t border-line space-y-3">
@@ -875,7 +1126,25 @@ export default function ReaderView({
                   )}
                   <div ref={qaEndRef} />
                 </div>
-                <form onSubmit={handleAsk} className="pt-3 border-t border-line flex items-center gap-2">
+                <div className="pt-2 pb-2 flex flex-wrap gap-1.5">
+                  {[
+                    '用 3 句话帮我向导师/团队口头汇报这篇论文',
+                    '如果自己写代码复现，最核心的坑在哪？',
+                    '站在审稿人视角，这篇论文最大的漏洞是什么？',
+                    '这篇论文的实验有没有隐藏的局限？',
+                  ].map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      disabled={qaBusy}
+                      onClick={() => sendQaPrompt(q)}
+                      className="px-2.5 py-1 rounded-full border border-line bg-subtle/60 text-[11.5px] text-prose hover:border-brand hover:text-brand disabled:opacity-40 transition"
+                    >
+                      {q}
+                    </button>
+                  ))}
+                </div>
+                <form onSubmit={handleAsk} className="pt-2.5 border-t border-line flex items-center gap-2">
                   <input
                     value={qaInput}
                     onChange={(e) => setQaInput(e.target.value)}

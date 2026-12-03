@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import json
 import re
+import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -524,7 +526,9 @@ async def _summarize_feed_batch(batch: list[dict[str, Any]], batch_idx: int) -> 
     return parsed.get("items") or []
 
 
-_THUMB_INFLIGHT: set[str] = set()
+_THUMB_TASKS: dict[str, asyncio.Task[Path | None]] = {}
+_THUMB_FAILED: dict[str, float] = {}
+_THUMB_FAIL_TTL_SEC = 600.0
 _THUMB_SEM: asyncio.Semaphore | None = None
 
 
@@ -535,11 +539,102 @@ def _get_thumb_sem() -> asyncio.Semaphore:
     return _THUMB_SEM
 
 
-async def resolve_paper_thumbnail(arxiv_id: str, vault_path: Path, pdf_url: str = "") -> Path | None:
-    """Render crisp full Page 1 of the paper PDF as compact JPEG (~100KB), cached locally on disk."""
+def _render_pdf_page1_sync(pdf_bytes: bytes, dest_jpg: Path) -> Path | None:
+    """CPU-bound PyMuPDF Page-1 rendering + disk write, safe to run in worker thread."""
     import fitz
 
+    doc = None
+    try:
+        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+        if len(doc) > 0:
+            pix = doc[0].get_pixmap(matrix=fitz.Matrix(1.35, 1.35), alpha=False)
+            pix.save(str(dest_jpg), jpg_quality=85)
+            return dest_jpg
+    except Exception:
+        return None
+    finally:
+        if doc is not None:
+            try:
+                doc.close()
+            except Exception:
+                pass
+    return None
+
+
+def _read_bytes_if_valid_sync(path: Path, min_size: int = 1024) -> bytes | None:
+    try:
+        if path.exists() and path.stat().st_size > min_size:
+            return path.read_bytes()
+    except Exception:
+        pass
+    return None
+
+
+def _write_bytes_sync(path: Path, data: bytes) -> None:
+    path.write_bytes(data)
+
+
+async def _fetch_and_render_thumbnail(
+    safe_id: str,
+    arxiv_id: str,
+    vault_path: Path,
+    pdf_url: str,
+    cached_jpg: Path,
+    cached_png: Path,
+) -> Path | None:
+    is_arxiv = bool(re.match(r"^\d{4}\.\d{4,5}(?:v\d+)?$", arxiv_id.strip()))
+    base_id = arxiv_id.split("v")[0] if is_arxiv else arxiv_id.strip()
+
+    # Non-arXiv external PDFs (e.g. OpenAlex W4362515116) fail fast (6s read) so they never starve the semaphore
+    timeout = (
+        httpx.Timeout(connect=5.0, read=10.0, write=5.0, pool=5.0)
+        if is_arxiv
+        else httpx.Timeout(connect=3.5, read=6.0, write=5.0, pool=3.5)
+    )
+
+    sem = _get_thumb_sem()
+    async with sem:
+        existing_pdf = vault_path / "01_Papers" / "pdfs" / f"{safe_id}.pdf"
+        pdf_bytes = await asyncio.to_thread(_read_bytes_if_valid_sync, existing_pdf, 1024)
+
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+            if not pdf_bytes:
+                dl_url = pdf_url or (f"https://arxiv.org/pdf/{base_id}.pdf" if is_arxiv else "")
+                if dl_url:
+                    try:
+                        pdf_r = await client.get(dl_url, headers={"User-Agent": "PaperWikiMVP/1.0"})
+                        if pdf_r.status_code == 200 and pdf_r.content.startswith(b"%PDF"):
+                            pdf_bytes = pdf_r.content
+                    except Exception:
+                        pass
+
+            if pdf_bytes:
+                rendered = await asyncio.to_thread(_render_pdf_page1_sync, pdf_bytes, cached_jpg)
+                if rendered:
+                    return rendered
+
+            # Fallback: HuggingFace paper Page-1 thumbnail CDN (arXiv only)
+            if is_arxiv:
+                try:
+                    hf_r = await client.get(
+                        f"https://cdn-thumbnails.huggingface.co/social-thumbnails/papers/{base_id}.png",
+                        headers={"User-Agent": "PaperWikiMVP/1.0"},
+                    )
+                    if hf_r.status_code == 200 and len(hf_r.content) > 5000:
+                        await asyncio.to_thread(_write_bytes_sync, cached_png, hf_r.content)
+                        return cached_png
+                except Exception:
+                    pass
+
+    _THUMB_FAILED[safe_id] = time.monotonic()
+    return None
+
+
+async def resolve_paper_thumbnail(arxiv_id: str, vault_path: Path, pdf_url: str = "") -> Path | None:
+    """Render crisp full Page 1 of the paper PDF as compact JPEG (~100KB), cached locally on disk."""
     safe_id = re.sub(r"[^a-zA-Z0-9._-]+", "-", arxiv_id.strip())
+    if not safe_id:
+        return None
     thumb_dir = vault_path / ".paper_wiki_cache" / "thumbs"
     thumb_dir.mkdir(parents=True, exist_ok=True)
     cached_jpg = thumb_dir / f"{safe_id}.jpg"
@@ -549,70 +644,34 @@ async def resolve_paper_thumbnail(arxiv_id: str, vault_path: Path, pdf_url: str 
     if cached_png.exists() and cached_png.stat().st_size > 2048:
         return cached_png
 
-    is_arxiv = bool(re.match(r"^\d{4}\.\d{4,5}(?:v\d+)?$", arxiv_id.strip()))
-    base_id = arxiv_id.split("v")[0] if is_arxiv else arxiv_id.strip()
+    # Fast-fail negative cache for unreachable external PDFs
+    failed_at = _THUMB_FAILED.get(safe_id)
+    if failed_at is not None and (time.monotonic() - failed_at) < _THUMB_FAIL_TTL_SEC:
+        return None
 
-    async with httpx.AsyncClient(timeout=18.0, follow_redirects=True) as client:
-        existing_pdf = vault_path / "01_Papers" / "pdfs" / f"{safe_id}.pdf"
-        pdf_bytes: bytes | None = None
-        if existing_pdf.exists() and existing_pdf.stat().st_size > 1024:
-            pdf_bytes = existing_pdf.read_bytes()
-        else:
-            dl_url = pdf_url or (f"https://arxiv.org/pdf/{base_id}.pdf" if is_arxiv else "")
-            if dl_url:
-                try:
-                    pdf_r = await client.get(dl_url, headers={"User-Agent": "PaperWikiMVP/1.0"})
-                    if pdf_r.status_code == 200 and pdf_r.content.startswith(b"%PDF"):
-                        pdf_bytes = pdf_r.content
-                except Exception:
-                    pass
+    # Deduplicate concurrent requests for the same paper_id
+    task = _THUMB_TASKS.get(safe_id)
+    if task is None or task.done():
+        task = asyncio.create_task(
+            _fetch_and_render_thumbnail(safe_id, arxiv_id, vault_path, pdf_url, cached_jpg, cached_png)
+        )
+        _THUMB_TASKS[safe_id] = task
+        task.add_done_callback(lambda _t, sid=safe_id: _THUMB_TASKS.pop(sid, None))
 
-        if pdf_bytes:
-            try:
-                doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-                if len(doc) > 0:
-                    pix = doc[0].get_pixmap(matrix=fitz.Matrix(1.35, 1.35), alpha=False)
-                    pix.save(str(cached_jpg), jpg_quality=85)
-                    doc.close()
-                    return cached_jpg
-                doc.close()
-            except Exception:
-                pass
-
-        # Fallback: HuggingFace paper Page-1 thumbnail CDN
-        if is_arxiv:
-            try:
-                hf_r = await client.get(
-                    f"https://cdn-thumbnails.huggingface.co/social-thumbnails/papers/{base_id}.png",
-                    headers={"User-Agent": "PaperWikiMVP/1.0"},
-                )
-                if hf_r.status_code == 200 and len(hf_r.content) > 5000:
-                    cached_png.write_bytes(hf_r.content)
-                    return cached_png
-            except Exception:
-                pass
-
-    return None
+    try:
+        return await asyncio.shield(task)
+    except Exception:
+        return None
 
 
 async def prewarm_thumbnails(papers: list[dict[str, Any]], vault_path: Path, count: int = 6) -> None:
     """Bounded concurrent background pre-renderer for feed Page-1 thumbnails (zero LLM cost)."""
-    sem = _get_thumb_sem()
-
-    async def _one(p: dict[str, Any]) -> None:
+    tasks: list[asyncio.Task[Any]] = []
+    for p in (papers or [])[:count]:
         aid = (p.get("arxiv_id") or "").strip()
-        if not aid or aid in _THUMB_INFLIGHT:
-            return
-        _THUMB_INFLIGHT.add(aid)
-        try:
-            async with sem:
-                await resolve_paper_thumbnail(aid, vault_path, pdf_url=p.get("pdf_url", ""))
-        except Exception:
-            pass
-        finally:
-            _THUMB_INFLIGHT.discard(aid)
-
-    tasks = [asyncio.create_task(_one(p)) for p in (papers or [])[:count]]
+        if not aid:
+            continue
+        tasks.append(asyncio.create_task(resolve_paper_thumbnail(aid, vault_path, pdf_url=p.get("pdf_url", ""))))
     if tasks:
         await asyncio.gather(*tasks, return_exceptions=True)
 
@@ -674,7 +733,10 @@ async def pop_prefetched_feed_papers(page: int, exclude_ids: set[str]) -> list[d
 
 
 SINGLE_CARD_PROMPT = """你是前沿 AI 论文速读编辑。请把这篇论文提炼为高留存、3 秒抓重点的中文微精读卡片，严格只输出合法 JSON：
-{"title_zh":"精准中文标题","domain_tag":"大厂前沿/LLM核心/Agent架构/Agent安全/LLM安全五选一","paper_kind":"新方法/工程系统/理论证明/安全攻防/实证评测五选一","highlight":"一句最硬核的突破总结，用 **...** 标出1个最关键亮点（35~52字）","key_points":["4~10字核心指标或卖点1","4~10字核心指标或卖点2","4~10字核心指标或卖点3"],"example":"用1~2句具象场景讲清输入→怎么处理→输出变成什么（35~55字，不要以'举个栗子'开头）","before_after":"旧做法：12~20字 → 本文：15~25字","problem":"**4~7字痛点钩子**：用1~2句点破瓶颈（40~65字）","method":"**4~7字核心招数**：用1~2句讲清怎么做（50~75字）","method_steps":["第1步：12~18字核心动作","第2步：12~18字核心动作","第3步：12~18字核心动作"],"conclusion":"**4~7字核心收益**：用1~2句给出量化结果或理论边界（40~65字）","takeaway":"可带走的启发：哪怕不复现也能借用到自己项目的1个巧思（25~42字）","sharp_take":"硬核锐评：直白指出是真创新还是增量改进、最大短板在哪（25~45字）","worth_reading":"**适合谁/速判**：一句直白判断（22~38字）","keywords":["核心术语1","核心术语2","核心术语3"]}"""
+{"title_zh":"精准中文标题","domain_tag":"大厂前沿/LLM核心/Agent架构/Agent安全/LLM安全五选一","paper_kind":"新方法/工程系统/理论证明/安全攻防/实证评测五选一","highlight":"一句最硬核的突破总结，用 **...** 标出1个最关键亮点（35~52字）","key_points":["4~10字核心指标或卖点1","4~10字核心指标或卖点2","4~10字核心指标或卖点3"],"example":"用1~2句具象场景讲清输入→怎么处理→输出变成什么（35~55字，不要以'举个栗子'开头）","before_after":"旧做法：12~20字 → 本文：15~25字","background":"**4~7字背景定位**：用1句讲清这篇论文所处的技术/行业大背景与现状（30~50字）","problem":"**4~7字痛点钩子**：用1~2句点破瓶颈（40~65字）","method":"**4~7字核心招数**：用1~2句讲清怎么做（50~75字）","method_steps":["第1步：12~18字核心动作","第2步：12~18字核心动作","第3步：12~18字核心动作"],"conclusion":"**4~7字核心收益**：用1~2句给出量化结果或理论边界（40~65字）","takeaway":"可带走的启发：哪怕不复现也能借用到自己项目的1个巧思（25~42字）","sharp_take":"硬核锐评：直白指出是真创新还是增量改进、最大短板在哪（25~45字）","worth_reading":"**适合谁/速判**：一句直白判断（22~38字）","keywords":["核心术语1","核心术语2","核心术语3"]}"""
+
+
+_CARD_CACHE: dict[str, dict[str, Any]] = {}
 
 
 def _card_cache_path(vault_path: Path, arxiv_id: str) -> Path:
@@ -684,16 +746,26 @@ def _card_cache_path(vault_path: Path, arxiv_id: str) -> Path:
     return d / f"{safe}.json"
 
 
-def _make_instant_card(src: dict[str, Any], vault_path: Path) -> dict[str, Any]:
-    """Build a feed card instantly (<1ms), reusing disk-cached Chinese enrichment if already generated."""
-    aid = src["arxiv_id"]
-    cpath = _card_cache_path(vault_path, aid)
-    cached_en: dict[str, Any] = {}
+def _load_card_cache(vault_path: Path, arxiv_id: str) -> dict[str, Any]:
+    mem = _CARD_CACHE.get(arxiv_id)
+    if mem is not None:
+        return mem
+    cpath = _card_cache_path(vault_path, arxiv_id)
     if cpath.exists():
         try:
-            cached_en = json.loads(cpath.read_text(encoding="utf-8"))
+            data = json.loads(cpath.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data:
+                _CARD_CACHE[arxiv_id] = data
+                return data
         except Exception:
-            cached_en = {}
+            pass
+    return {}
+
+
+def _make_instant_card(src: dict[str, Any], vault_path: Path) -> dict[str, Any]:
+    """Build a feed card instantly (<1ms), reusing memory/disk-cached Chinese enrichment if already generated."""
+    aid = src["arxiv_id"]
+    cached_en = _load_card_cache(vault_path, aid)
 
     enriched = bool(cached_en.get("highlight") and cached_en.get("method") and cached_en.get("example"))
     return {
@@ -737,15 +809,12 @@ async def enrich_single_feed_card(
     title: str,
     abstract: str,
 ) -> dict[str, Any]:
-    """Ultra-fast (~4-5s) single-paper Chinese enrichment with permanent disk cache."""
-    cpath = _card_cache_path(vault_path, arxiv_id)
-    if cpath.exists():
-        try:
-            data = json.loads(cpath.read_text(encoding="utf-8"))
-            if data.get("highlight") and data.get("method") and data.get("example"):
-                return {**data, "arxiv_id": arxiv_id, "enriched": True}
-        except Exception:
-            pass
+    """Ultra-fast (~4-5s) single-paper Chinese enrichment with in-memory + permanent disk cache."""
+    cached = _CARD_CACHE.get(arxiv_id)
+    if cached is None:
+        cached = await asyncio.to_thread(_load_card_cache, vault_path, arxiv_id)
+    if cached and cached.get("highlight") and cached.get("method") and cached.get("example") and cached.get("background"):
+        return {**cached, "arxiv_id": arxiv_id, "enriched": True}
 
     raw = await llm_client.chat(
         system_prompt=SINGLE_CARD_PROMPT,
@@ -753,6 +822,7 @@ async def enrich_single_feed_card(
         temperature=0.2,
         session_id=f"card-{arxiv_id}",
         model_override=settings.feed_model,
+        reasoning_effort="low",
     )
     parsed = extract_json_object(raw)
     result = {
@@ -764,6 +834,7 @@ async def enrich_single_feed_card(
         "key_points": parsed.get("key_points") or [],
         "example": parsed.get("example") or "",
         "before_after": parsed.get("before_after") or "",
+        "background": parsed.get("background") or "",
         "problem": parsed.get("problem") or abstract[:260],
         "method": parsed.get("method") or "",
         "method_steps": parsed.get("method_steps") or [],
@@ -774,7 +845,9 @@ async def enrich_single_feed_card(
         "keywords": parsed.get("keywords") or [],
         "enriched": True,
     }
-    cpath.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    _CARD_CACHE[arxiv_id] = result
+    cpath = _card_cache_path(vault_path, arxiv_id)
+    await asyncio.to_thread(cpath.write_text, json.dumps(result, ensure_ascii=False, indent=2), "utf-8")
     return result
 
 
@@ -830,9 +903,9 @@ async def build_paper_feed(
     if cards:
         cache_dir = vault_path / ".paper_wiki_cache"
         cache_dir.mkdir(parents=True, exist_ok=True)
-        (cache_dir / f"feed_{today}.json").write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        feed_file = cache_dir / f"feed_{today}.json"
+        await asyncio.to_thread(feed_file.write_text, json.dumps(payload, ensure_ascii=False, indent=2), "utf-8")
+        _update_latest_feed_cache(feed_file, payload)
     return payload
 
 
@@ -946,15 +1019,34 @@ async def fetch_feed_page(
     return [_make_instant_card(src, vault_path) for src in pool[:12]]
 
 
+_LATEST_FEED_CACHE: tuple[str, float, dict[str, Any]] | None = None
+
+
+def _update_latest_feed_cache(feed_file: Path, payload: dict[str, Any]) -> None:
+    global _LATEST_FEED_CACHE
+    try:
+        mtime = feed_file.stat().st_mtime
+    except Exception:
+        mtime = time.time()
+    _LATEST_FEED_CACHE = (str(feed_file), mtime, payload)
+
+
 def load_latest_feed(vault_path: Path) -> dict[str, Any] | None:
+    global _LATEST_FEED_CACHE
     cache_dir = vault_path / ".paper_wiki_cache"
     if not cache_dir.exists():
         return None
     files = sorted(cache_dir.glob("feed_*.json"), reverse=True)
     if not files:
         return None
+    latest = files[0]
     try:
-        return json.loads(files[0].read_text(encoding="utf-8"))
+        mtime = latest.stat().st_mtime
+        if _LATEST_FEED_CACHE and _LATEST_FEED_CACHE[0] == str(latest) and _LATEST_FEED_CACHE[1] == mtime:
+            return _LATEST_FEED_CACHE[2]
+        data = json.loads(latest.read_text(encoding="utf-8"))
+        _LATEST_FEED_CACHE = (str(latest), mtime, data)
+        return data
     except Exception:
         return None
 
