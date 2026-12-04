@@ -105,9 +105,13 @@ function writeLocalFeedCache(cacheObj) {
 }
 
 export default function App() {
+  const initRouteRef = useRef(null)
+  if (initRouteRef.current === null) {
+    initRouteRef.current = parseHashRoute()
+  }
   const [theme, setTheme] = useState(() => localStorage.getItem('pw_theme') || 'light')
-  const [view, setView] = useState('feed') // 'feed' | 'library' | 'radar' | 'reader'
-  const [libTab, setLibTab] = useState('cached') // 'cached' | 'saved' | 'ingested'
+  const [view, setView] = useState(() => initRouteRef.current.view || 'feed') // 'feed' | 'library' | 'radar' | 'reader'
+  const [libTab, setLibTab] = useState(() => initRouteRef.current.libTab || 'cached') // 'cached' | 'saved' | 'ingested'
   const [filterQuery, setFilterQuery] = useState('')
 
   const [statusMeta, setStatusMeta] = useState({ model: '—', notes_count: 0 })
@@ -120,16 +124,17 @@ export default function App() {
     initialCache.current = readLocalFeedCache()
   }
 
-  const [feedPapers, setFeedPapers] = useState(() => initialCache.current?.all?.papers || [])
-  const [feedChannel, setFeedChannel] = useState('all')
-  const [feedPage, setFeedPage] = useState(() => initialCache.current?.all?.page || 1)
-  const [feedLoading, setFeedLoading] = useState(() => !(initialCache.current?.all?.papers?.length > 0))
+  const initCh = initRouteRef.current.channel || 'all'
+  const [feedPapers, setFeedPapers] = useState(() => initialCache.current?.[initCh]?.papers || initialCache.current?.all?.papers || [])
+  const [feedChannel, setFeedChannel] = useState(initCh)
+  const [feedPage, setFeedPage] = useState(() => initialCache.current?.[initCh]?.page || initialCache.current?.all?.page || 1)
+  const [feedLoading, setFeedLoading] = useState(() => !(initialCache.current?.[initCh]?.papers?.length > 0))
   const enrichingRef = useRef(new Set())
   const preloadedThumbsRef = useRef(new Set())
   const loadingMoreRef = useRef(false)
   const channelCacheRef = useRef(initialCache.current || {}) // channel -> { papers, page }
   const channelReqRef = useRef(0)
-  const activeChannelRef = useRef('all')
+  const activeChannelRef = useRef(initCh)
 
   const [radarData, setRadarData] = useState(null)
   const [radarLoading, setRadarLoading] = useState(false)
@@ -413,6 +418,7 @@ export default function App() {
 
   useEffect(() => {
     if (!routeReadyRef.current) return
+    if (view === 'reader' && !currentPaper?.paper_id) return
     const targetHash = buildHashRoute(view, feedChannel, libTab, currentPaper?.paper_id)
     if (window.location.hash !== targetHash) {
       window.location.hash = targetHash
@@ -492,22 +498,24 @@ export default function App() {
     }
   }
 
-  async function uploadPdf(file) {
-    setView('library')
-    setBanner({ type: 'info', text: `正在上传并深度精读 ${file.name}（约 30~60 秒）...` })
+  async function uploadPdf(filesInput) {
+    const fileList = Array.isArray(filesInput) ? filesInput : filesInput ? [filesInput] : []
+    const pdfs = fileList.filter((f) => f && f.name && f.name.toLowerCase().endsWith('.pdf'))
+    if (!pdfs.length) return
     const form = new FormData()
-    form.append('file', file)
+    for (const f of pdfs) form.append('files', f)
+    setBanner({ type: 'info', text: `正在批量上传 ${pdfs.length} 篇 PDF 到「本地上传」分类...` })
     try {
-      const res = await fetch('/api/analyze/upload', { method: 'POST', body: form })
+      const res = await fetch('/api/upload/batch', { method: 'POST', body: form })
       const d = await res.json()
       if (!res.ok) throw new Error(d.detail || '上传失败')
       setBanner(null)
-      setCurrentPaper(d)
-      setQaHistory([])
-      setView('reader')
-      refreshStatus()
+      await refreshSaved()
+      setLibTab('saved')
+      setView('library')
+      showToast(`已上传 ${d.count || pdfs.length} 篇 PDF 至「想看书架 · 本地上传」（零额度消耗）`)
     } catch (e) {
-      setBanner({ type: 'error', text: '上传解析失败：' + e.message })
+      setBanner({ type: 'error', text: '批量上传失败：' + e.message })
     }
   }
 
@@ -972,6 +980,7 @@ export default function App() {
         cachedPapers={cachedPapers}
         onOpenPaper={openCachedPaper}
         onAnalyzeArxiv={analyzeArxiv}
+        onBookmark={bookmarkPaper}
         onNavigate={(k) => {
           if (k === 'feed') setView('feed')
           else if (k === 'radar') openRadarView()

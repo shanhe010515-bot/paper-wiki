@@ -170,6 +170,9 @@ class VaultManager:
             "---",
             f'title: "{title.replace(chr(34), chr(39))}"',
             f'paper_id: "{paper_id}"',
+            f'paper_type: "{analysis.get("paper_type", "前沿论文")}"',
+            f'year: {year if year.isdigit() else 2026}',
+            'status: "read"',
             f'source: "{paper_data.get("source_url", "")}"',
             f'published: "{paper_data.get("published", "")}"',
             f'date_read: "{today}"',
@@ -181,9 +184,51 @@ class VaultManager:
             "",
             f"# {title}",
             "",
-            f"> **一句话总结**：{analysis.get('one_liner', '')}",
+            "> [!summary] 一句话总结",
+            f"> {analysis.get('one_liner', '')}",
             f"> **原论文 PDF**：[[01_Papers/pdfs/{pdf_filename}|打开原版 PDF]] | **所属专题**：[[02_Wiki/{topic_name}|{topic_name}]]",
             "",
+        ]
+
+        if analysis.get("plain_scenario"):
+            lines.extend([
+                "> [!abstract] 大白话场景：它到底在解决什么事？",
+                f"> {analysis['plain_scenario']}",
+                "",
+            ])
+
+        if analysis.get("aha_moment"):
+            lines.extend([
+                "> [!tip] 核心灵感（Aha Moment）",
+                f"> {analysis['aha_moment']}",
+                "",
+            ])
+
+        old_vs_new = analysis.get("old_vs_new") or {}
+        if isinstance(old_vs_new, dict) and (old_vs_new.get("old_way") or old_vs_new.get("new_way")):
+            lines.extend([
+                "> [!info] 旧做法 vs 本文破局",
+                f"> - **旧做法**：{old_vs_new.get('old_way', '')}",
+                f"> - **卡死在哪**：{old_vs_new.get('bottleneck', '')}",
+                f"> - **本文破局**：{old_vs_new.get('new_way', '')}",
+                "",
+            ])
+
+        if analysis.get("paper_impact"):
+            lines.extend([
+                "> [!success] 论文特点与它真正帮助了什么",
+                f"> {analysis['paper_impact']}",
+                "",
+            ])
+
+        strengths = analysis.get("strengths") or []
+        if strengths:
+            lines.append("> [!check] 核心优点")
+            for st in strengths:
+                lines.append(f"> - {st}")
+            lines.append("")
+
+        lines.extend([
             "## 1. 背景与痛点",
             f"**研究背景**：{analysis.get('background', '')}",
             "",
@@ -193,7 +238,7 @@ class VaultManager:
             "## 2. 想要解决的核心问题",
             analysis.get("core_problem", ""),
             "",
-        ]
+        ])
 
         walkthrough = analysis.get("concrete_walkthrough") or {}
         if walkthrough.get("scenario"):
@@ -255,13 +300,26 @@ class VaultManager:
                 f"**核心结论**：{analysis.get('conclusion', '')}",
                 "",
                 "## 5. 局限性与工程/科研红旗 (Limitations & Red Flags)",
-                *[f"- ⚠️ {lim}" for lim in (analysis.get("limitations_and_red_flags") or [])],
+                "> [!warning] 局限与审稿人挑刺",
+                *[f"> - {lim}" for lim in (analysis.get("limitations_and_red_flags") or analysis.get("limitations") or [])],
                 "",
+                *([
+                    "**虚拟复现与工程避坑**：",
+                    *[f"- {rn}" for rn in (analysis.get("reproduction_notes") or [])],
+                    "",
+                ] if analysis.get("reproduction_notes") else []),
                 f"**工程落地评估**：{analysis.get('engineering_takeaway', '')}",
                 "",
                 "## 6. 知识链条与关联",
                 "- **前置概念/经典工作**："
-                + (", ".join(f"[[02_Wiki/Concepts/{self._safe_filename(c)}|{c}]]" for c in prereqs) or "无"),
+                + (
+                    ", ".join(
+                        f"[[02_Wiki/Concepts/{self._safe_filename(c.get('term', '') if isinstance(c, dict) else str(c))}|{c.get('term', '') if isinstance(c, dict) else str(c)}]]"
+                        for c in prereqs
+                        if (c.get("term") if isinstance(c, dict) else str(c).strip())
+                    )
+                    or "无"
+                ),
                 "- **关联库内论文**："
                 + (", ".join(f"[[01_Papers/notes/{r}|{r}]]" for r in related) or "暂无（随着阅读积累自动关联）"),
                 "",
@@ -278,6 +336,9 @@ class VaultManager:
         lines.append(preserved_user_section)
         note_path.write_text("\n".join(lines), encoding="utf-8")
 
+        # Auto-create/update prerequisite concept cards in 02_Wiki/Concepts/
+        self._upsert_concept_cards(prereqs=prereqs, note_stem=note_stem, topic_name=topic_name)
+
         # Incrementally update topic wiki page using strict Schema
         wiki_path = self._update_topic_wiki(
             topic_name=topic_name,
@@ -286,6 +347,7 @@ class VaultManager:
             analysis=analysis,
         )
         self._update_index_moc(topic_name=topic_name, note_stem=note_stem, today=today)
+        self._rebuild_knowledge_canvas()
 
         self.git_snapshot(f"feat(wiki): ingest {note_stem} into {topic_name}")
 
@@ -295,6 +357,96 @@ class VaultManager:
             "topic_name": topic_name,
             "note_stem": note_stem,
         }
+
+    def _upsert_concept_cards(self, prereqs: list[Any], note_stem: str, topic_name: str) -> None:
+        concepts_dir = self.wiki_dir / "Concepts"
+        concepts_dir.mkdir(parents=True, exist_ok=True)
+        link_line = f"- [[01_Papers/notes/{note_stem}|{note_stem}]]（专题：[[02_Wiki/{topic_name}|{topic_name}]]）"
+        for item in prereqs:
+            term = (item.get("term") if isinstance(item, dict) else str(item)).strip()
+            explain = (item.get("explain") if isinstance(item, dict) else "").strip()
+            if not term:
+                continue
+            cpath = concepts_dir / f"{self._safe_filename(term)}.md"
+            if not cpath.exists():
+                content = [
+                    "---",
+                    f'title: "{term.replace(chr(34), chr(39))}"',
+                    "tags:",
+                    "  - Concept",
+                    "---",
+                    "",
+                    f"# {term}",
+                    "",
+                    f"> [!info] 一句话定义\n> {explain or '（随论文阅读自动沉淀的核心概念卡片）'}",
+                    "",
+                    "## 关联论文",
+                    link_line,
+                    "",
+                ]
+                cpath.write_text("\n".join(content), encoding="utf-8")
+            else:
+                text = cpath.read_text(encoding="utf-8")
+                if note_stem not in text:
+                    cpath.write_text(text.rstrip() + "\n" + link_line + "\n", encoding="utf-8")
+
+    def _rebuild_knowledge_canvas(self) -> Path:
+        """Auto-generate an Obsidian Canvas visual map linking 02_Wiki topics to 01_Papers notes."""
+        canvas_path = self.wiki_dir / "科研知识地图.canvas"
+        nodes: list[dict[str, Any]] = []
+        edges: list[dict[str, Any]] = []
+
+        topics = self.list_existing_topics()
+        topic_ids: dict[str, str] = {}
+        for ti, tname in enumerate(topics):
+            tid = f"topic-{ti}"
+            topic_ids[tname] = tid
+            nodes.append({
+                "id": tid,
+                "type": "file",
+                "file": f"02_Wiki/{tname}.md",
+                "x": 0,
+                "y": ti * 260,
+                "width": 320,
+                "height": 160,
+                "color": "3",
+            })
+
+        notes = self.list_existing_notes()
+        for ni, item in enumerate(notes):
+            nid = f"note-{ni}"
+            rel = item["path"]
+            nodes.append({
+                "id": nid,
+                "type": "file",
+                "file": rel,
+                "x": 480 + (ni % 2) * 380,
+                "y": (ni // 2) * 220,
+                "width": 340,
+                "height": 170,
+                "color": "4",
+            })
+            # Connect to its topic if found in note frontmatter
+            try:
+                head = (self.vault_path / rel).read_text(encoding="utf-8")[:600]
+                for tname, tid in topic_ids.items():
+                    if tname in head:
+                        edges.append({
+                            "id": f"edge-{tid}-{nid}",
+                            "fromNode": tid,
+                            "fromSide": "right",
+                            "toNode": nid,
+                            "toSide": "left",
+                        })
+                        break
+            except Exception:
+                pass
+
+        canvas_path.write_text(
+            json.dumps({"nodes": nodes, "edges": edges}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        return canvas_path
 
     def _update_topic_wiki(
         self,

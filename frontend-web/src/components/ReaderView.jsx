@@ -122,6 +122,46 @@ export default function ReaderView({
   const [qaBusy, setQaBusy] = useState(false)
   const [mermaidSvg, setMermaidSvg] = useState('')
   const [prereqBox, setPrereqBox] = useState({}) // term -> { loading, text, url, source }
+  const [sticker, setSticker] = useState(null) // { text, x, y, loading, answer }
+
+  function handleRightMouseUp() {
+    setTimeout(() => {
+      const sel = window.getSelection()
+      const txt = (sel ? sel.toString() : '').trim()
+      const box = rightScrollRef.current
+      if (!txt || txt.length < 2 || txt.length > 200 || !box || !sel.anchorNode || !box.contains(sel.anchorNode)) {
+        return
+      }
+      try {
+        const rect = sel.getRangeAt(0).getBoundingClientRect()
+        const x = Math.max(16, Math.min(window.innerWidth - 340, rect.left))
+        const y = Math.max(68, rect.top - 52)
+        setSticker({ text: txt, x, y, loading: false, answer: '' })
+      } catch {}
+    }, 10)
+  }
+
+  async function askStickerExplain() {
+    if (!sticker?.text || sticker.loading) return
+    const term = sticker.text
+    setSticker((s) => (s ? { ...s, loading: true, answer: '' } : null))
+    try {
+      const res = await fetch('/api/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          paper_id: paper?.paper_id,
+          question: `请用2~3句大白话中文讲透「${term}」在这篇论文里是什么意思。`,
+          current_page: pageNum,
+        }),
+      })
+      const d = await res.json()
+      if (!res.ok) throw new Error(d.detail || '解释失败')
+      setSticker((s) => (s && s.text === term ? { ...s, loading: false, answer: d.answer || '暂无解释' } : s))
+    } catch (e) {
+      setSticker((s) => (s && s.text === term ? { ...s, loading: false, answer: '出错：' + e.message } : s))
+    }
+  }
 
   async function explainPrereq(term) {
     if (!term) return
@@ -762,7 +802,14 @@ export default function ReaderView({
           ))}
         </nav>
 
-        <div ref={rightScrollRef} className="flex-1 min-h-0 overflow-y-auto px-7 py-7 md:px-10">
+        <div
+          ref={rightScrollRef}
+          onMouseUp={handleRightMouseUp}
+          onMouseDown={(e) => {
+            if (!e.target.closest?.('.pw-sticker')) setSticker(null)
+          }}
+          className="flex-1 min-h-0 overflow-y-auto px-7 py-7 md:px-10"
+        >
           <div className="max-w-[680px] mx-auto">
             {paper?.analyzing && (
               <div className="mb-5 px-4 py-2.5 rounded-xl border border-brand/25 bg-[var(--brand-soft)] text-xs text-brand flex items-center gap-2.5">
@@ -785,6 +832,19 @@ export default function ReaderView({
                 {a.one_liner && (
                   <div className="pl-4 border-l-2 border-brand text-[15px] leading-relaxed text-ink font-medium">
                     {renderRichText(a.one_liner)}
+                  </div>
+                )}
+
+                {/* Gemini-style Conversational Feynman Analogy Story */}
+                {a.feynman_story && (
+                  <div className="rounded-xl border border-brand/30 bg-[var(--brand-soft)]/45 px-5 py-4 space-y-2">
+                    <div className="text-xs font-semibold text-brand flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>大白话比喻精讲（像朋友聊天一样听懂这篇论文）</span>
+                    </div>
+                    <div className="text-[14px] leading-7 text-ink whitespace-pre-wrap">
+                      {renderRichText(a.feynman_story)}
+                    </div>
                   </div>
                 )}
 
@@ -1165,6 +1225,47 @@ export default function ReaderView({
           </div>
         </div>
       </section>
+
+      {sticker && (
+        <div
+          style={{ left: `${sticker.x}px`, top: `${sticker.y}px` }}
+          className="pw-sticker fixed z-[100] max-w-[360px] rounded-xl border border-brand/40 bg-surface shadow-2xl p-2 text-xs"
+        >
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={askStickerExplain}
+              disabled={sticker.loading}
+              className="h-7 px-2.5 rounded-lg bg-brand text-white font-medium hover:opacity-90 disabled:opacity-50 inline-flex items-center gap-1 whitespace-nowrap"
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>{sticker.loading ? '解释中...' : '秒懂这个词'}</span>
+            </button>
+            <button
+              onClick={() => {
+                const q = `请结合本文详细解释：${sticker.text}`
+                setSticker(null)
+                switchTab('qa')
+                sendQaPrompt(q)
+              }}
+              className="h-7 px-2.5 rounded-lg bg-subtle text-ink hover:bg-line/50 whitespace-nowrap"
+            >
+              送去追问
+            </button>
+            <button
+              onClick={() => setSticker(null)}
+              className="w-6 h-7 rounded-lg text-muted hover:text-ink text-center"
+              title="关闭"
+            >
+              ×
+            </button>
+          </div>
+          {sticker.answer && (
+            <div className="mt-2 pt-2 border-t border-line text-[12.5px] leading-6 text-prose max-h-52 overflow-y-auto whitespace-pre-wrap">
+              {renderRichText(sticker.answer)}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

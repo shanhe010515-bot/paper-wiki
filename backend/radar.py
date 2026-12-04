@@ -985,7 +985,7 @@ async def fetch_feed_page(
         )
         raw_items = [*oa_items, *ax_top]
     elif channel == "security":
-        q_sec = '(cat:cs.CR OR cat:cs.AI OR cat:cs.CL) AND (ti:"security" OR ti:"safety" OR ti:"jailbreak" OR ti:"injection" OR ti:"poisoning" OR ti:"attack" OR ti:"defense" OR ti:"red team")'
+        q_sec = '(cat:cs.CR OR cat:cs.AI OR cat:cs.CL) AND (ti:"LLM" OR ti:"language model" OR ti:"agent" OR ti:"jailbreak" OR ti:"prompt injection" OR ti:"backdoor" OR ti:"poisoning" OR ti:"red team" OR ti:"alignment") AND (ti:"security" OR ti:"safety" OR ti:"attack" OR ti:"defense" OR ti:"jailbreak" OR ti:"injection" OR ti:"poisoning" OR ti:"backdoor" OR ti:"red team")'
         raw_items = await _arxiv_query(q_sec, start=max(0, (page - 1) * 14), max_res=16)
     elif channel == "agent":
         q_ag = '(cat:cs.AI OR cat:cs.CL) AND (ti:"agent" OR ti:"agentic" OR ti:"multi-agent" OR ti:"MCP" OR ti:"tool use" OR ti:"memory" OR ti:"coding agent")'

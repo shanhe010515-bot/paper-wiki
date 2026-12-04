@@ -278,22 +278,62 @@ async def get_paper(paper_id: str) -> dict[str, Any]:
     return cached
 
 
+async def _download_external_pdf_or_arxiv_fallback(
+    dest_pdf: Path,
+    direct_url: str,
+    title_hint: str = "",
+) -> str:
+    """Download direct PDF; if blocked (e.g. OpenReview 403) or non-PDF, auto-search arXiv by title."""
+    import httpx
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Accept": "application/pdf,*/*;q=0.8",
+    }
+    last_err = ""
+    if direct_url.strip().startswith("http"):
+        try:
+            async with httpx.AsyncClient(timeout=35.0, follow_redirects=True) as client:
+                resp = await client.get(direct_url.strip(), headers=headers)
+                resp.raise_for_status()
+                if resp.content.startswith(b"%PDF"):
+                    await asyncio.to_thread(dest_pdf.write_bytes, resp.content)
+                    return direct_url.strip()
+                last_err = "目标链接未返回直接 PDF 文件"
+        except Exception as exc:
+            last_err = str(exc)
+
+    # Automatic fallback: search arXiv by paper title for free open-access PDF
+    clean_title = re.sub(r"[^\w\s-]", " ", title_hint or "").strip()
+    if len(clean_title) >= 8:
+        try:
+            matches = await search_arxiv_papers(clean_title, limit=2)
+            for m in matches:
+                aid = m.get("arxiv_id")
+                if aid:
+                    await download_arxiv_pdf(aid, dest_pdf)
+                    return f"https://arxiv.org/abs/{aid}"
+        except Exception:
+            pass
+
+    raise ValueError(
+        f"外部站点拒绝自动下载（{last_err or '403/非PDF'}），且未在 arXiv 找到同名预印本。请在浏览器手动下载 PDF 后拖入「工作台」精读。"
+    )
+
+
 @app.get("/api/pdf/instant/{paper_id}")
-async def get_instant_pdf(paper_id: str, pdf_url: str = "") -> FileResponse:
+async def get_instant_pdf(paper_id: str, pdf_url: str = "", title_hint: str = "") -> FileResponse:
     safe_id = re.sub(r"[^a-zA-Z0-9._-]+", "-", paper_id.strip())[:80]
     arxiv_id = extract_arxiv_id(paper_id)
     dest_pdf = vault.pdfs_dir / f"{arxiv_id or safe_id}.pdf"
     if not dest_pdf.exists() or dest_pdf.stat().st_size < 1024:
         if arxiv_id:
             await download_arxiv_pdf(arxiv_id, dest_pdf)
-        elif pdf_url.strip().startswith("http"):
-            import httpx
-            async with httpx.AsyncClient(timeout=45.0, follow_redirects=True) as client:
-                resp = await client.get(pdf_url.strip(), headers={"User-Agent": "PaperWikiMVP/1.0"})
-                resp.raise_for_status()
-                if not resp.content.startswith(b"%PDF"):
-                    raise HTTPException(status_code=400, detail="Not a direct PDF")
-                await asyncio.to_thread(dest_pdf.write_bytes, resp.content)
+        elif pdf_url.strip().startswith("http") or title_hint.strip():
+            try:
+                await _download_external_pdf_or_arxiv_fallback(dest_pdf, pdf_url, title_hint)
+            except Exception as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
         else:
             raise HTTPException(status_code=404, detail="PDF not found")
     return FileResponse(dest_pdf, media_type="application/pdf")
@@ -306,13 +346,14 @@ async def analyze_from_arxiv(req: AnalyzeArxivRequest) -> dict[str, Any]:
         req.arxiv_input.strip() if req.arxiv_input.strip().startswith("http") and not arxiv_id else ""
     )
 
-    if not arxiv_id and not direct_url:
+    paper_key = arxiv_id or re.sub(r"[^a-zA-Z0-9._-]+", "-", req.arxiv_input.strip())[:50] or "paper"
+    has_local_pdf = (vault.pdfs_dir / f"{paper_key}.pdf").exists()
+
+    if not arxiv_id and not direct_url and not has_local_pdf:
         raise HTTPException(
             status_code=400,
             detail="无法识别 arXiv ID 或直链 PDF，请输入如 2406.12345 或 PDF 下载链接",
         )
-
-    paper_key = arxiv_id or re.sub(r"[^a-zA-Z0-9._-]+", "-", req.arxiv_input.strip())[:50] or "paper"
 
     if not req.force_reanalyze:
         existing = vault.load_analysis_cache(paper_key)
@@ -325,17 +366,15 @@ async def analyze_from_arxiv(req: AnalyzeArxivRequest) -> dict[str, Any]:
             dest_pdf = vault.pdfs_dir / f"{arxiv_id}.pdf"
             await download_arxiv_pdf(arxiv_id, dest_pdf)
         else:
-            import httpx
-
             meta = {"title": req.title_hint, "source_url": direct_url}
             dest_pdf = vault.pdfs_dir / f"{paper_key}.pdf"
             if not dest_pdf.exists() or dest_pdf.stat().st_size < 1024:
-                async with httpx.AsyncClient(timeout=60.0, follow_redirects=True) as client:
-                    resp = await client.get(direct_url, headers={"User-Agent": "PaperWikiMVP/1.0"})
-                    resp.raise_for_status()
-                    if not resp.content.startswith(b"%PDF"):
-                        raise ValueError("该顶会链接未返回直接 PDF 文件，请手动下载 PDF 后点「上传 PDF」精读。")
-                    await asyncio.to_thread(dest_pdf.write_bytes, resp.content)
+                resolved_url = await _download_external_pdf_or_arxiv_fallback(
+                    dest_pdf=dest_pdf,
+                    direct_url=direct_url,
+                    title_hint=req.title_hint,
+                )
+                meta["source_url"] = resolved_url
 
         parsed = await asyncio.to_thread(
             parse_pdf_file,
@@ -378,6 +417,35 @@ async def analyze_from_arxiv(req: AnalyzeArxivRequest) -> dict[str, Any]:
     except Exception as exc:
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/upload/batch")
+async def batch_upload_pdfs(files: list[UploadFile] = File(...)) -> dict[str, Any]:
+    """Batch-save local PDFs into vault/01_Papers/pdfs/ and register them under 想看书架 · 本地上传 (zero LLM cost)."""
+    uploaded: list[dict[str, Any]] = []
+    for file in files:
+        if not file.filename or not file.filename.lower().endswith(".pdf"):
+            continue
+        raw_bytes = await file.read()
+        if not raw_bytes or not raw_bytes.startswith(b"%PDF"):
+            continue
+        stem = Path(file.filename).stem
+        paper_id = re.sub(r"[^a-zA-Z0-9._-]+", "_", stem).strip("_")[:50] or f"local-{int(time.time())}"
+        dest_pdf = vault.pdfs_dir / f"{paper_id}.pdf"
+        await asyncio.to_thread(dest_pdf.write_bytes, raw_bytes)
+        store.save_paper_to_list({
+            "paper_id": paper_id,
+            "title": stem,
+            "title_zh": stem,
+            "domain_tag": "本地上传",
+            "ccf_rank": "",
+            "organization": "本地 PDF",
+            "authors": [],
+            "highlight": "已上传本地 PDF，点击「开始精读」即可用三遍精读法解析。",
+            "pdf_url": f"/vault-files/01_Papers/pdfs/{paper_id}.pdf",
+        })
+        uploaded.append({"paper_id": paper_id, "title": stem})
+    return {"ok": True, "count": len(uploaded), "papers": uploaded}
 
 
 @app.post("/api/analyze/upload")
@@ -705,7 +773,7 @@ async def load_more_feed(req: FeedMoreRequest) -> dict[str, Any]:
                     p for p in pool
                     if any(k in f"{p.get('domain_tag','')} {p.get('ccf_rank','')} {p.get('venue','')} {p.get('title','')} {p.get('title_zh','')} {p.get('github_url','')}".lower() for k in kws)
                 ]
-                papers = matched[:12] if matched else pool[:8]
+                papers = matched[:12]
             else:
                 papers = pool[:8]
         if papers:

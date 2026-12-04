@@ -21,6 +21,18 @@ export default function LibraryView({
   const [dragOver, setDragOver] = useState(false)
   const [reviewOffset, setReviewOffset] = useState(0)
   const [savedCat, setSavedCat] = useState('全部')
+  const [savedReadFilter, setSavedReadFilter] = useState('all') // 'all' | 'unread' | 'read'
+
+  const savedReadCounts = useMemo(() => {
+    let read = 0
+    let unread = 0
+    for (const p of savedPapers || []) {
+      const isRead = p.read_status === 'ready' || p.read_status === 'ingested'
+      if (isRead) read++
+      else unread++
+    }
+    return { all: (savedPapers || []).length, unread, read }
+  }, [savedPapers])
 
   const savedCategories = useMemo(() => {
     const counts = new Map()
@@ -77,8 +89,8 @@ export default function LibraryView({
   function handleDrop(e) {
     e.preventDefault()
     setDragOver(false)
-    const file = e.dataTransfer?.files?.[0]
-    if (file && file.name.toLowerCase().endsWith('.pdf')) onUploadPdf(file)
+    const files = Array.from(e.dataTransfer?.files || []).filter((f) => f.name.toLowerCase().endsWith('.pdf'))
+    if (files.length > 0) onUploadPdf(files)
   }
 
   const ingestedList = cachedPapers.filter((p) => p.ingested)
@@ -87,6 +99,9 @@ export default function LibraryView({
     (p) => !q || `${p.title || ''} ${p.one_liner || ''} ${p.recommended_topic || ''} ${p.paper_id || ''}`.toLowerCase().includes(q)
   )
   const filteredSaved = savedPapers.filter((p) => {
+    const isRead = p.read_status === 'ready' || p.read_status === 'ingested'
+    if (savedReadFilter === 'read' && !isRead) return false
+    if (savedReadFilter === 'unread' && isRead) return false
     const tag = (p.domain_tag || '').trim() || '未分类'
     if (savedCat !== '全部' && tag !== savedCat) return false
     return !q || `${p.title || ''} ${p.title_zh || ''} ${p.domain_tag || ''} ${p.paper_id || ''}`.toLowerCase().includes(q)
@@ -117,14 +132,15 @@ export default function LibraryView({
           />
           <label className="h-8 px-3 rounded-lg border border-line text-xs font-medium text-ink hover:bg-subtle cursor-pointer inline-flex items-center gap-1.5 shrink-0">
             <FileUp className="w-3.5 h-3.5" />
-            <span>选择 PDF</span>
+            <span>批量上传 PDF</span>
             <input
               type="file"
               accept=".pdf"
+              multiple
               className="hidden"
               onChange={(e) => {
-                const f = e.target.files?.[0]
-                if (f) onUploadPdf(f)
+                const files = Array.from(e.target.files || [])
+                if (files.length > 0) onUploadPdf(files)
                 e.target.value = ''
               }}
             />
@@ -175,24 +191,48 @@ export default function LibraryView({
         <div className="rounded-xl border border-line bg-surface ink-glass overflow-hidden">
           {tab === 'saved' ? (
             <>
-              {savedCategories.length > 1 && (
-                <div className="px-5 py-3 border-b border-line flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-subtle/30">
-                  {savedCategories.map(([cat, cnt]) => {
-                    const active = savedCat === cat
-                    return (
-                      <button
-                        key={cat}
-                        onClick={() => setSavedCat(cat)}
-                        className={`px-3 py-1 rounded-full text-xs whitespace-nowrap transition shrink-0 ${
-                          active
-                            ? 'bg-brand text-white font-semibold'
-                            : 'bg-surface border border-line text-prose hover:border-brand/50'
-                        }`}
-                      >
-                        {cat} <span className="opacity-75 font-mono text-[11px]">{cnt}</span>
-                      </button>
-                    )
-                  })}
+              {(savedPapers.length > 0) && (
+                <div className="px-5 py-3 border-b border-line flex flex-wrap items-center justify-between gap-2 bg-subtle/30">
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                    {[
+                      ['all', '全部', savedReadCounts.all],
+                      ['unread', '未读', savedReadCounts.unread],
+                      ['read', '已读', savedReadCounts.read],
+                    ].map(([k, label, cnt]) => {
+                      const active = savedReadFilter === k
+                      return (
+                        <button
+                          key={k}
+                          onClick={() => setSavedReadFilter(k)}
+                          className={`px-3 py-1 rounded-full text-xs whitespace-nowrap transition shrink-0 ${
+                            active
+                              ? 'bg-ink text-[var(--surface)] font-semibold'
+                              : 'bg-surface border border-line text-prose hover:border-ink/40'
+                          }`}
+                        >
+                          {label} <span className="opacity-75 font-mono text-[11px]">{cnt}</span>
+                        </button>
+                      )
+                    })}
+                    {savedCategories.length > 1 && <span className="w-px h-4 bg-line mx-1 shrink-0" />}
+                    {savedCategories.length > 1 &&
+                      savedCategories.map(([cat, cnt]) => {
+                        const active = savedCat === cat
+                        return (
+                          <button
+                            key={cat}
+                            onClick={() => setSavedCat(cat)}
+                            className={`px-3 py-1 rounded-full text-xs whitespace-nowrap transition shrink-0 ${
+                              active
+                                ? 'bg-brand text-white font-semibold'
+                                : 'bg-surface border border-line text-prose hover:border-brand/50'
+                            }`}
+                          >
+                            {cat} <span className="opacity-75 font-mono text-[11px]">{cnt}</span>
+                          </button>
+                        )
+                      })}
+                  </div>
                 </div>
               )}
               {filteredSaved.length === 0 ? (
@@ -210,8 +250,19 @@ export default function LibraryView({
                       className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-subtle/50 transition"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="text-sm font-semibold text-ink truncate ink-serif">
-                          {p.title_zh || p.title || p.paper_id}
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10.5px] font-semibold shrink-0 ${
+                              isReady
+                                ? 'bg-[var(--emerald-soft)] text-emerald'
+                                : 'bg-subtle text-muted'
+                            }`}
+                          >
+                            {isReady ? '已读' : '未读'}
+                          </span>
+                          <div className="text-sm font-semibold text-ink truncate ink-serif">
+                            {p.title_zh || p.title || p.paper_id}
+                          </div>
                         </div>
                         <div className="text-xs text-muted mt-1 line-clamp-1">
                           {renderRichText(p.highlight || p.title)}

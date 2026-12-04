@@ -33,15 +33,21 @@ export function CommandPaletteModal({
   cachedPapers,
   onOpenPaper,
   onAnalyzeArxiv,
+  onBookmark,
   onNavigate,
 }) {
   const [query, setQuery] = useState('')
   const [online, setOnline] = useState([])
+  const [searching, setSearching] = useState(false)
+  const [searched, setSearched] = useState(false)
+  const [savedIds, setSavedIds] = useState(new Set())
 
   useEffect(() => {
     if (!open) {
       setQuery('')
       setOnline([])
+      setSearching(false)
+      setSearched(false)
       return
     }
   }, [open])
@@ -50,15 +56,32 @@ export function CommandPaletteModal({
     const q = query.trim()
     if (!open || q.length < 2) {
       setOnline([])
+      setSearching(false)
+      setSearched(false)
       return
     }
+    let cancelled = false
+    setSearching(true)
+    setSearched(false)
     const t = setTimeout(() => {
       fetch(`/api/search/online?q=${encodeURIComponent(q)}&limit=6`)
         .then((r) => r.json())
-        .then((d) => setOnline(d.results || []))
-        .catch(() => {})
+        .then((d) => {
+          if (cancelled) return
+          setOnline(d.results || [])
+          setSearched(true)
+        })
+        .catch(() => {
+          if (!cancelled) setSearched(true)
+        })
+        .finally(() => {
+          if (!cancelled) setSearching(false)
+        })
     }, 350)
-    return () => clearTimeout(t)
+    return () => {
+      cancelled = true
+      clearTimeout(t)
+    }
   }, [query, open])
 
   if (!open) return null
@@ -140,22 +163,64 @@ export function CommandPaletteModal({
               ))}
             </>
           )}
+          {searching && (
+            <div className="px-3 py-3 text-xs text-brand flex items-center gap-2">
+              <Sparkles className="w-3.5 h-3.5 animate-pulse shrink-0" />
+              <span>正在全网检索 arXiv 论文...</span>
+            </div>
+          )}
+          {!searching && searched && online.length === 0 && localMatches.length === 0 && (
+            <div className="px-3 py-4 text-center text-xs text-muted">
+              未在 arXiv 找到匹配论文，试试缩短关键词或直接粘贴 arXiv ID 回车精读。
+            </div>
+          )}
           {online.length > 0 && (
             <>
-              <div className="px-3 pt-2 pb-0.5 text-[11px] font-medium text-brand">全网 arXiv 检索结果（点击立即精读）</div>
-              {online.map((r) => (
-                <button
-                  key={r.arxiv_id}
-                  onClick={() => {
-                    onClose()
-                    onAnalyzeArxiv(r.arxiv_id)
-                  }}
-                  className="w-full text-left px-3 py-2 rounded-lg text-xs text-ink hover:bg-subtle flex justify-between gap-3"
-                >
-                  <span className="truncate">{r.title}</span>
-                  <span className="font-mono text-muted shrink-0">{r.arxiv_id}</span>
-                </button>
-              ))}
+              <div className="px-3 pt-2 pb-0.5 text-[11px] font-medium text-brand">全网 arXiv 检索结果（点标题精读 · 点右侧收藏）</div>
+              {online.map((r) => {
+                const isSaved = savedIds.has(r.arxiv_id)
+                return (
+                  <div
+                    key={r.arxiv_id}
+                    className="w-full px-3 py-1.5 rounded-lg text-xs text-ink hover:bg-subtle flex items-center justify-between gap-2"
+                  >
+                    <button
+                      onClick={() => {
+                        onClose()
+                        onAnalyzeArxiv(r.arxiv_id, r.pdf_url || '', r.title || '')
+                      }}
+                      className="flex-1 min-w-0 text-left truncate py-0.5"
+                    >
+                      {r.title}
+                    </button>
+                    <span className="font-mono text-muted shrink-0">{r.arxiv_id}</span>
+                    {onBookmark && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onBookmark({
+                            arxiv_id: r.arxiv_id,
+                            title: r.title,
+                            title_zh: r.title,
+                            domain_tag: '检索收藏',
+                            authors: r.authors || [],
+                            highlight: r.summary || r.abstract || r.title,
+                            pdf_url: r.pdf_url || `https://arxiv.org/pdf/${r.arxiv_id}.pdf`,
+                          })
+                          setSavedIds((prev) => new Set(prev).add(r.arxiv_id))
+                        }}
+                        className={`h-6 px-2 rounded-md text-[11px] shrink-0 transition ${
+                          isSaved
+                            ? 'bg-[var(--emerald-soft)] text-emerald font-medium'
+                            : 'border border-line text-prose hover:border-brand hover:text-brand'
+                        }`}
+                      >
+                        {isSaved ? '已收藏' : '收藏'}
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
             </>
           )}
         </div>
